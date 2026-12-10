@@ -2,19 +2,34 @@
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "$connections": { "type": "Object", "defaultValue": {} },
-    "teamsGroupId": { "type": "String" },
-    "teamsChannelId": { "type": "String" },
-    "sharedKey": { "type": "SecureString" },
-    "devopsOrg": { "type": "String" },
-    "devopsProject": { "type": "String" },
-    "boardUrl": { "type": "String" }
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "teamsChatId": {
+      "type": "String"
+    },
+    "sharedKey": {
+      "type": "SecureString"
+    },
+    "devopsOrg": {
+      "type": "String"
+    },
+    "devopsProject": {
+      "type": "String"
+    },
+    "boardUrl": {
+      "type": "String"
+    }
   },
   "triggers": {
     "devops_workitem_created": {
       "type": "Request",
       "kind": "Http",
-      "inputs": { "method": "POST", "schema": {} }
+      "inputs": {
+        "method": "POST",
+        "schema": {}
+      }
     }
   },
   "actions": {
@@ -23,7 +38,12 @@
       "runAfter": {},
       "expression": {
         "and": [
-          { "equals": [ "@coalesce(triggerOutputs()?['headers']?['X-PMO-Key'], '')", "@parameters('sharedKey')" ] }
+          {
+            "equals": [
+              "@coalesce(triggerOutputs()?['headers']?['X-PMO-Key'], '')",
+              "@parameters('sharedKey')"
+            ]
+          }
         ]
       },
       "actions": {
@@ -31,11 +51,18 @@
           "type": "Response",
           "kind": "Http",
           "runAfter": {},
-          "inputs": { "statusCode": 202, "body": "recebido" }
+          "inputs": {
+            "statusCode": 202,
+            "body": "recebido"
+          }
         },
         "Campos": {
           "type": "Compose",
-          "runAfter": { "Aceitar": [ "Succeeded" ] },
+          "runAfter": {
+            "Aceitar": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "id": "@{triggerBody()?['resource']?['id']}",
             "titulo": "@{coalesce(triggerBody()?['resource']?['fields']?['System.Title'], '(sem título)')}",
@@ -51,7 +78,11 @@
         },
         "Pessoas": {
           "type": "Compose",
-          "runAfter": { "Campos": [ "Succeeded" ] },
+          "runAfter": {
+            "Campos": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "nome": "@{trim(first(split(outputs('Campos')?['responsavelBruto'], '<')))}",
             "email": "@{if(contains(outputs('Campos')?['responsavelBruto'], '<'), trim(first(split(last(split(outputs('Campos')?['responsavelBruto'], '<')), '>'))), '')}",
@@ -63,7 +94,11 @@
         },
         "Card": {
           "type": "Compose",
-          "runAfter": { "Pessoas": [ "Succeeded" ] },
+          "runAfter": {
+            "Pessoas": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "type": "AdaptiveCard",
             "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
@@ -95,49 +130,106 @@
               {
                 "type": "FactSet",
                 "facts": [
-                  { "title": "Área", "value": "@{outputs('Campos')?['area']}" },
-                  { "title": "Sprint", "value": "@{outputs('Campos')?['sprint']}" },
-                  { "title": "Estado", "value": "@{outputs('Campos')?['estado']}" },
-                  { "title": "Prioridade", "value": "@{outputs('Pessoas')?['prioridadeTexto']}" },
-                  { "title": "Criado por", "value": "@{outputs('Pessoas')?['criadoPor']}" },
-                  { "title": "Origem", "value": "@{outputs('Pessoas')?['origem']}" }
+                  {
+                    "title": "Área",
+                    "value": "@{outputs('Campos')?['area']}"
+                  },
+                  {
+                    "title": "Sprint",
+                    "value": "@{outputs('Campos')?['sprint']}"
+                  },
+                  {
+                    "title": "Estado",
+                    "value": "@{outputs('Campos')?['estado']}"
+                  },
+                  {
+                    "title": "Prioridade",
+                    "value": "@{outputs('Pessoas')?['prioridadeTexto']}"
+                  },
+                  {
+                    "title": "Criado por",
+                    "value": "@{outputs('Pessoas')?['criadoPor']}"
+                  },
+                  {
+                    "title": "Origem",
+                    "value": "@{outputs('Pessoas')?['origem']}"
+                  }
                 ]
               }
             ],
             "actions": [
-              { "type": "Action.OpenUrl", "title": "Abrir no DevOps", "url": "@{outputs('Pessoas')?['link']}" },
-              { "type": "Action.OpenUrl", "title": "Abrir o board", "url": "@{parameters('boardUrl')}" }
+              {
+                "type": "Action.OpenUrl",
+                "title": "Abrir no DevOps",
+                "url": "@{outputs('Pessoas')?['link']}"
+              },
+              {
+                "type": "Action.OpenUrl",
+                "title": "Abrir o board",
+                "url": "@{parameters('boardUrl')}"
+              }
             ]
           }
         },
         "Postar_card": {
           "type": "ApiConnection",
-          "runAfter": { "Card": [ "Succeeded" ] },
+          "runAfter": {
+            "Card": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
-            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
             "method": "post",
-            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
             "body": {
-              "recipient": {
-                "groupId": "@parameters('teamsGroupId')",
-                "channelId": "@parameters('teamsChannelId')"
-              },
+              "recipient": "@parameters('teamsChatId')",
               "messageBody": "@{string(outputs('Card'))}"
             }
           }
         },
         "Postar_card_sem_mencao": {
           "type": "ApiConnection",
-          "runAfter": { "Postar_card": [ "Failed" ] },
+          "runAfter": {
+            "Postar_card": [
+              "Failed"
+            ]
+          },
           "inputs": {
-            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
             "method": "post",
-            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
             "body": {
-              "recipient": {
-                "groupId": "@parameters('teamsGroupId')",
-                "channelId": "@parameters('teamsChannelId')"
-              },
+              "recipient": "@parameters('teamsChatId')",
+              "messageBody": "@{replace(replace(string(setProperty(outputs('Card'), 'msteams', json('{\"width\":\"Full\",\"entities\":[]}'))), '<at>', ''), '</at>', '')}"
+            }
+          }
+        },
+        "Postar_como_usuario": {
+          "type": "ApiConnection",
+          "runAfter": {
+            "Postar_card_sem_mencao": [
+              "Failed"
+            ]
+          },
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/User/location/@{encodeURIComponent('Group chat')}",
+            "body": {
+              "recipient": "@parameters('teamsChatId')",
               "messageBody": "@{replace(replace(string(setProperty(outputs('Card'), 'msteams', json('{\"width\":\"Full\",\"entities\":[]}'))), '<at>', ''), '</at>', '')}"
             }
           }
@@ -149,7 +241,10 @@
             "type": "Response",
             "kind": "Http",
             "runAfter": {},
-            "inputs": { "statusCode": 401, "body": "origem não autorizada" }
+            "inputs": {
+              "statusCode": 401,
+              "body": "origem não autorizada"
+            }
           }
         }
       }

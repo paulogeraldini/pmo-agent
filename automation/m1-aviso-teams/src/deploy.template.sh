@@ -9,7 +9,7 @@
 #   1. Cria (ou atualiza) a conexão do Teams e a Logic App la-pmo-notify no RG-BI-CooperTec
 #   2. Pede UMA autorização manual da conexão do Teams no portal (o script espera)
 #   3. Cria o Service Hook "work item criado" no projeto Dados e Business Intelligence
-#   4. Manda um card de teste para o canal Dados e Business Intelligence
+#   4. Manda um card de teste para o grupo Gerência Dados e BI
 #
 # Pode ser rodado de novo sem problema: ele troca a chave e recria o próprio Service Hook.
 # Arquivo gerado por automation/m1-aviso-teams/build.sh - edite os arquivos em src/.
@@ -19,8 +19,8 @@ set -euo pipefail
 RG="${RG:-RG-BI-CooperTec}"
 DEVOPS_ORG="cooperpix"
 DEVOPS_PROJECT="Dados e Business Intelligence"
-TEAMS_GROUP_ID="724e3dd5-ab7a-4b5f-bc55-9178df1aa8f6"
-TEAMS_CHANNEL_ID="19:y966NOoQiRUhZsQ0-Ze_VuOmV6KjJ6yDPPBt2xTwCwU1@thread.tacv2"
+# Chat em grupo "Gerência Dados e BI" (time de Dados)
+TEAMS_CHAT_ID="19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2"
 BOARD_URL="${BOARD_URL:-https://paulogeraldini.github.io/pmo-agent/}"
 LA_NAME="la-pmo-notify"
 CONN_NAME="teams-pmo-notify"
@@ -56,7 +56,7 @@ az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m1-notify-$(date +%Y%m%d%H%M%S)" \
   --template-file "$WORKDIR/main.bicep" \
-  --parameters teamsGroupId="$TEAMS_GROUP_ID" teamsChannelId="$TEAMS_CHANNEL_ID" \
+  --parameters teamsChatId="$TEAMS_CHAT_ID" \
                sharedKey="$SHARED_KEY" boardUrl="$BOARD_URL" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
                logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
@@ -158,9 +158,9 @@ ULTIMO="$(az rest --method get \
   --query "value[0].properties.status" -o tsv)"
 echo
 if [ "$ULTIMO" = "Succeeded" ]; then
-  printf '\033[1;32mM1 no ar.\033[0m Confira o card [TESTE] no canal Dados e Business Intelligence.\n'
+  printf '\033[1;32mM1 no ar.\033[0m Confira o card [TESTE] no grupo Gerência Dados e BI.\n'
 else
   echo "Última execução da Logic App: $ULTIMO."
   echo "Veja o detalhe em: https://portal.azure.com/#@${TENANT_ID}/resource${LA_ID}/logicApp"
 fi
-echo "A partir de agora, todo card criado no projeto ${DEVOPS_PROJECT} gera um aviso no canal."
+echo "A partir de agora, todo card criado no projeto ${DEVOPS_PROJECT} gera um aviso no grupo Gerência Dados e BI."

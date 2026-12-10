@@ -9,7 +9,7 @@
 #   1. Cria (ou atualiza) a conexão do Teams e a Logic App la-pmo-notify no RG-BI-CooperTec
 #   2. Pede UMA autorização manual da conexão do Teams no portal (o script espera)
 #   3. Cria o Service Hook "work item criado" no projeto Dados e Business Intelligence
-#   4. Manda um card de teste para o canal Dados e Business Intelligence
+#   4. Manda um card de teste para o grupo Gerência Dados e BI
 #
 # Pode ser rodado de novo sem problema: ele troca a chave e recria o próprio Service Hook.
 # Arquivo gerado por automation/m1-aviso-teams/build.sh - edite os arquivos em src/.
@@ -19,8 +19,8 @@ set -euo pipefail
 RG="${RG:-RG-BI-CooperTec}"
 DEVOPS_ORG="cooperpix"
 DEVOPS_PROJECT="Dados e Business Intelligence"
-TEAMS_GROUP_ID="724e3dd5-ab7a-4b5f-bc55-9178df1aa8f6"
-TEAMS_CHANNEL_ID="19:y966NOoQiRUhZsQ0-Ze_VuOmV6KjJ6yDPPBt2xTwCwU1@thread.tacv2"
+# Chat em grupo "Gerência Dados e BI" (time de Dados)
+TEAMS_CHAT_ID="19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2"
 BOARD_URL="${BOARD_URL:-https://paulogeraldini.github.io/pmo-agent/}"
 LA_NAME="la-pmo-notify"
 CONN_NAME="teams-pmo-notify"
@@ -39,19 +39,34 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "$connections": { "type": "Object", "defaultValue": {} },
-    "teamsGroupId": { "type": "String" },
-    "teamsChannelId": { "type": "String" },
-    "sharedKey": { "type": "SecureString" },
-    "devopsOrg": { "type": "String" },
-    "devopsProject": { "type": "String" },
-    "boardUrl": { "type": "String" }
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "teamsChatId": {
+      "type": "String"
+    },
+    "sharedKey": {
+      "type": "SecureString"
+    },
+    "devopsOrg": {
+      "type": "String"
+    },
+    "devopsProject": {
+      "type": "String"
+    },
+    "boardUrl": {
+      "type": "String"
+    }
   },
   "triggers": {
     "devops_workitem_created": {
       "type": "Request",
       "kind": "Http",
-      "inputs": { "method": "POST", "schema": {} }
+      "inputs": {
+        "method": "POST",
+        "schema": {}
+      }
     }
   },
   "actions": {
@@ -60,7 +75,12 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
       "runAfter": {},
       "expression": {
         "and": [
-          { "equals": [ "@coalesce(triggerOutputs()?['headers']?['X-PMO-Key'], '')", "@parameters('sharedKey')" ] }
+          {
+            "equals": [
+              "@coalesce(triggerOutputs()?['headers']?['X-PMO-Key'], '')",
+              "@parameters('sharedKey')"
+            ]
+          }
         ]
       },
       "actions": {
@@ -68,11 +88,18 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
           "type": "Response",
           "kind": "Http",
           "runAfter": {},
-          "inputs": { "statusCode": 202, "body": "recebido" }
+          "inputs": {
+            "statusCode": 202,
+            "body": "recebido"
+          }
         },
         "Campos": {
           "type": "Compose",
-          "runAfter": { "Aceitar": [ "Succeeded" ] },
+          "runAfter": {
+            "Aceitar": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "id": "@{triggerBody()?['resource']?['id']}",
             "titulo": "@{coalesce(triggerBody()?['resource']?['fields']?['System.Title'], '(sem título)')}",
@@ -88,7 +115,11 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
         },
         "Pessoas": {
           "type": "Compose",
-          "runAfter": { "Campos": [ "Succeeded" ] },
+          "runAfter": {
+            "Campos": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "nome": "@{trim(first(split(outputs('Campos')?['responsavelBruto'], '<')))}",
             "email": "@{if(contains(outputs('Campos')?['responsavelBruto'], '<'), trim(first(split(last(split(outputs('Campos')?['responsavelBruto'], '<')), '>'))), '')}",
@@ -100,7 +131,11 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
         },
         "Card": {
           "type": "Compose",
-          "runAfter": { "Pessoas": [ "Succeeded" ] },
+          "runAfter": {
+            "Pessoas": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
             "type": "AdaptiveCard",
             "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
@@ -132,49 +167,106 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
               {
                 "type": "FactSet",
                 "facts": [
-                  { "title": "Área", "value": "@{outputs('Campos')?['area']}" },
-                  { "title": "Sprint", "value": "@{outputs('Campos')?['sprint']}" },
-                  { "title": "Estado", "value": "@{outputs('Campos')?['estado']}" },
-                  { "title": "Prioridade", "value": "@{outputs('Pessoas')?['prioridadeTexto']}" },
-                  { "title": "Criado por", "value": "@{outputs('Pessoas')?['criadoPor']}" },
-                  { "title": "Origem", "value": "@{outputs('Pessoas')?['origem']}" }
+                  {
+                    "title": "Área",
+                    "value": "@{outputs('Campos')?['area']}"
+                  },
+                  {
+                    "title": "Sprint",
+                    "value": "@{outputs('Campos')?['sprint']}"
+                  },
+                  {
+                    "title": "Estado",
+                    "value": "@{outputs('Campos')?['estado']}"
+                  },
+                  {
+                    "title": "Prioridade",
+                    "value": "@{outputs('Pessoas')?['prioridadeTexto']}"
+                  },
+                  {
+                    "title": "Criado por",
+                    "value": "@{outputs('Pessoas')?['criadoPor']}"
+                  },
+                  {
+                    "title": "Origem",
+                    "value": "@{outputs('Pessoas')?['origem']}"
+                  }
                 ]
               }
             ],
             "actions": [
-              { "type": "Action.OpenUrl", "title": "Abrir no DevOps", "url": "@{outputs('Pessoas')?['link']}" },
-              { "type": "Action.OpenUrl", "title": "Abrir o board", "url": "@{parameters('boardUrl')}" }
+              {
+                "type": "Action.OpenUrl",
+                "title": "Abrir no DevOps",
+                "url": "@{outputs('Pessoas')?['link']}"
+              },
+              {
+                "type": "Action.OpenUrl",
+                "title": "Abrir o board",
+                "url": "@{parameters('boardUrl')}"
+              }
             ]
           }
         },
         "Postar_card": {
           "type": "ApiConnection",
-          "runAfter": { "Card": [ "Succeeded" ] },
+          "runAfter": {
+            "Card": [
+              "Succeeded"
+            ]
+          },
           "inputs": {
-            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
             "method": "post",
-            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
             "body": {
-              "recipient": {
-                "groupId": "@parameters('teamsGroupId')",
-                "channelId": "@parameters('teamsChannelId')"
-              },
+              "recipient": "@parameters('teamsChatId')",
               "messageBody": "@{string(outputs('Card'))}"
             }
           }
         },
         "Postar_card_sem_mencao": {
           "type": "ApiConnection",
-          "runAfter": { "Postar_card": [ "Failed" ] },
+          "runAfter": {
+            "Postar_card": [
+              "Failed"
+            ]
+          },
           "inputs": {
-            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
             "method": "post",
-            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
             "body": {
-              "recipient": {
-                "groupId": "@parameters('teamsGroupId')",
-                "channelId": "@parameters('teamsChannelId')"
-              },
+              "recipient": "@parameters('teamsChatId')",
+              "messageBody": "@{replace(replace(string(setProperty(outputs('Card'), 'msteams', json('{\"width\":\"Full\",\"entities\":[]}'))), '<at>', ''), '</at>', '')}"
+            }
+          }
+        },
+        "Postar_como_usuario": {
+          "type": "ApiConnection",
+          "runAfter": {
+            "Postar_card_sem_mencao": [
+              "Failed"
+            ]
+          },
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['teams']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/User/location/@{encodeURIComponent('Group chat')}",
+            "body": {
+              "recipient": "@parameters('teamsChatId')",
               "messageBody": "@{replace(replace(string(setProperty(outputs('Card'), 'msteams', json('{\"width\":\"Full\",\"entities\":[]}'))), '<at>', ''), '</at>', '')}"
             }
           }
@@ -186,7 +278,10 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
             "type": "Response",
             "kind": "Http",
             "runAfter": {},
-            "inputs": { "statusCode": 401, "body": "origem não autorizada" }
+            "inputs": {
+              "statusCode": 401,
+              "body": "origem não autorizada"
+            }
           }
         }
       }
@@ -203,11 +298,8 @@ cat > "$WORKDIR/main.bicep" <<'__BICEP__'
 @description('Região dos recursos. Padrão: a do resource group.')
 param location string = resourceGroup().location
 
-@description('Id da equipe do Teams (groupId).')
-param teamsGroupId string
-
-@description('Id do canal do Teams.')
-param teamsChannelId string
+@description('Id do chat em grupo do Teams que recebe os avisos (Gerência Dados e BI).')
+param teamsChatId string
 
 @secure()
 @description('Chave compartilhada que o Service Hook envia no cabeçalho X-PMO-Key.')
@@ -255,8 +347,7 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
           }
         }
       }
-      teamsGroupId: { value: teamsGroupId }
-      teamsChannelId: { value: teamsChannelId }
+      teamsChatId: { value: teamsChatId }
       sharedKey: { value: sharedKey }
       devopsOrg: { value: devopsOrg }
       devopsProject: { value: devopsProject }
@@ -283,7 +374,7 @@ az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m1-notify-$(date +%Y%m%d%H%M%S)" \
   --template-file "$WORKDIR/main.bicep" \
-  --parameters teamsGroupId="$TEAMS_GROUP_ID" teamsChannelId="$TEAMS_CHANNEL_ID" \
+  --parameters teamsChatId="$TEAMS_CHAT_ID" \
                sharedKey="$SHARED_KEY" boardUrl="$BOARD_URL" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
                logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
@@ -385,9 +476,9 @@ ULTIMO="$(az rest --method get \
   --query "value[0].properties.status" -o tsv)"
 echo
 if [ "$ULTIMO" = "Succeeded" ]; then
-  printf '\033[1;32mM1 no ar.\033[0m Confira o card [TESTE] no canal Dados e Business Intelligence.\n'
+  printf '\033[1;32mM1 no ar.\033[0m Confira o card [TESTE] no grupo Gerência Dados e BI.\n'
 else
   echo "Última execução da Logic App: $ULTIMO."
   echo "Veja o detalhe em: https://portal.azure.com/#@${TENANT_ID}/resource${LA_ID}/logicApp"
 fi
-echo "A partir de agora, todo card criado no projeto ${DEVOPS_PROJECT} gera um aviso no canal."
+echo "A partir de agora, todo card criado no projeto ${DEVOPS_PROJECT} gera um aviso no grupo Gerência Dados e BI."

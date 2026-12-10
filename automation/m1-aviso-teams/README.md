@@ -1,6 +1,6 @@
 # M1 — Aviso no Teams a cada card criado
 
-Todo work item criado no projeto **Dados e Business Intelligence** do Azure DevOps gera um card no canal **Dados e Business Intelligence** da equipe **Coopertec - TI Operações**, postado pelo bot de fluxos (Flow bot).
+Todo work item criado no projeto **Dados e Business Intelligence** do Azure DevOps gera um card no chat em grupo **Gerência Dados e BI**, o grupo do time de Dados, postado pelo bot de fluxos (Flow bot).
 
 ## Como funciona
 
@@ -9,7 +9,9 @@ Azure DevOps (Service Hook "work item criado", payload versão 1.0)
    └─► Logic App la-pmo-notify (RG-BI-CooperTec, gatilho HTTP)
          ├─ confere o cabeçalho X-PMO-Key (sem a chave → 401)
          ├─ monta o card: tipo, número, título, responsável (@menção), área, sprint, estado, prioridade, criado por, origem
-         └─ posta no canal; se a @menção falhar, posta de novo sem menção
+         └─ posta no grupo Gerência Dados e BI pelo Flow bot
+              se falhar: posta de novo sem a @menção
+              se falhar de novo: posta em nome do dono da conexão (Paulo)
 ```
 
 - **Origem** mostra "Teams (automático)" quando o card tem a etiqueta `origem-teams` (M2) e "Manual" nos demais casos.
@@ -20,7 +22,7 @@ Azure DevOps (Service Hook "work item criado", payload versão 1.0)
 1. Abra o [Azure Cloud Shell](https://shell.azure.com) em **Bash**, com a conta dona da assinatura.
 2. Envie o arquivo `deploy-m1.sh` (botão *Carregar arquivos*) e rode `bash deploy-m1.sh`.
 3. Quando o script pedir, abra o link mostrado, clique em **Autorizar** e depois em **Salvar**. É o único passo manual: a Microsoft exige consentimento de uma pessoa para uma conexão do Teams.
-4. O script cria o Service Hook, manda um card `[TESTE]` para o canal e mostra o resultado.
+4. O script cria o Service Hook, manda um card `[TESTE]` para o grupo e mostra o resultado.
 
 Rodar de novo é seguro: o script troca a chave e substitui só o Service Hook que aponta para esta Logic App.
 

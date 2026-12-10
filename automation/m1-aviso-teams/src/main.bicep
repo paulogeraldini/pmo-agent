@@ -4,11 +4,8 @@
 @description('Região dos recursos. Padrão: a do resource group.')
 param location string = resourceGroup().location
 
-@description('Id da equipe do Teams (groupId).')
-param teamsGroupId string
-
-@description('Id do canal do Teams.')
-param teamsChannelId string
+@description('Id do chat em grupo do Teams que recebe os avisos (Gerência Dados e BI).')
+param teamsChatId string
 
 @secure()
 @description('Chave compartilhada que o Service Hook envia no cabeçalho X-PMO-Key.')
@@ -56,8 +53,7 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
           }
         }
       }
-      teamsGroupId: { value: teamsGroupId }
-      teamsChannelId: { value: teamsChannelId }
+      teamsChatId: { value: teamsChatId }
       sharedKey: { value: sharedKey }
       devopsOrg: { value: devopsOrg }
       devopsProject: { value: devopsProject }
