@@ -1,0 +1,159 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$connections": { "type": "Object", "defaultValue": {} },
+    "teamsGroupId": { "type": "String" },
+    "teamsChannelId": { "type": "String" },
+    "sharedKey": { "type": "SecureString" },
+    "devopsOrg": { "type": "String" },
+    "devopsProject": { "type": "String" },
+    "boardUrl": { "type": "String" }
+  },
+  "triggers": {
+    "devops_workitem_created": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": { "method": "POST", "schema": {} }
+    }
+  },
+  "actions": {
+    "Validar_origem": {
+      "type": "If",
+      "runAfter": {},
+      "expression": {
+        "and": [
+          { "equals": [ "@coalesce(triggerOutputs()?['headers']?['X-PMO-Key'], '')", "@parameters('sharedKey')" ] }
+        ]
+      },
+      "actions": {
+        "Aceitar": {
+          "type": "Response",
+          "kind": "Http",
+          "runAfter": {},
+          "inputs": { "statusCode": 202, "body": "recebido" }
+        },
+        "Campos": {
+          "type": "Compose",
+          "runAfter": { "Aceitar": [ "Succeeded" ] },
+          "inputs": {
+            "id": "@{triggerBody()?['resource']?['id']}",
+            "titulo": "@{coalesce(triggerBody()?['resource']?['fields']?['System.Title'], '(sem título)')}",
+            "tipo": "@{coalesce(triggerBody()?['resource']?['fields']?['System.WorkItemType'], 'Item')}",
+            "estado": "@{coalesce(triggerBody()?['resource']?['fields']?['System.State'], '-')}",
+            "area": "@{last(split(coalesce(triggerBody()?['resource']?['fields']?['System.AreaPath'], '-'), '\\'))}",
+            "sprint": "@{last(split(coalesce(triggerBody()?['resource']?['fields']?['System.IterationPath'], '-'), '\\'))}",
+            "prioridade": "@{coalesce(string(triggerBody()?['resource']?['fields']?['Microsoft.VSTS.Common.Priority']), '-')}",
+            "tags": "@{coalesce(triggerBody()?['resource']?['fields']?['System.Tags'], '')}",
+            "responsavelBruto": "@{coalesce(triggerBody()?['resource']?['fields']?['System.AssignedTo'], '')}",
+            "criadoPorBruto": "@{coalesce(triggerBody()?['resource']?['fields']?['System.CreatedBy'], '')}"
+          }
+        },
+        "Pessoas": {
+          "type": "Compose",
+          "runAfter": { "Campos": [ "Succeeded" ] },
+          "inputs": {
+            "nome": "@{trim(first(split(outputs('Campos')?['responsavelBruto'], '<')))}",
+            "email": "@{if(contains(outputs('Campos')?['responsavelBruto'], '<'), trim(first(split(last(split(outputs('Campos')?['responsavelBruto'], '<')), '>'))), '')}",
+            "criadoPor": "@{if(empty(outputs('Campos')?['criadoPorBruto']), '-', trim(first(split(outputs('Campos')?['criadoPorBruto'], '<'))))}",
+            "origem": "@{if(contains(toLower(outputs('Campos')?['tags']), 'origem-teams'), 'Teams (automático)', 'Manual')}",
+            "prioridadeTexto": "@{if(equals(outputs('Campos')?['prioridade'], '1'), '1 - crítica', if(equals(outputs('Campos')?['prioridade'], '2'), '2 - alta', if(equals(outputs('Campos')?['prioridade'], '3'), '3 - média', if(equals(outputs('Campos')?['prioridade'], '4'), '4 - baixa', '-'))))}",
+            "link": "@{concat('https://dev.azure.com/', parameters('devopsOrg'), '/', uriComponent(parameters('devopsProject')), '/_workitems/edit/', outputs('Campos')?['id'])}"
+          }
+        },
+        "Card": {
+          "type": "Compose",
+          "runAfter": { "Pessoas": [ "Succeeded" ] },
+          "inputs": {
+            "type": "AdaptiveCard",
+            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+            "version": "1.4",
+            "msteams": {
+              "width": "Full",
+              "entities": "@if(empty(outputs('Pessoas')?['email']), json('[]'), createArray(addProperty(addProperty(json('{\"type\":\"mention\"}'), 'text', concat('<at>', outputs('Pessoas')?['nome'], '</at>')), 'mentioned', addProperty(addProperty(json('{}'), 'id', outputs('Pessoas')?['email']), 'name', outputs('Pessoas')?['nome']))))"
+            },
+            "body": [
+              {
+                "type": "TextBlock",
+                "text": "Novo card no board de Dados: @{outputs('Campos')?['tipo']} #@{outputs('Campos')?['id']}",
+                "size": "Small",
+                "isSubtle": true,
+                "wrap": true
+              },
+              {
+                "type": "TextBlock",
+                "text": "@{outputs('Campos')?['titulo']}",
+                "size": "Medium",
+                "weight": "Bolder",
+                "wrap": true
+              },
+              {
+                "type": "TextBlock",
+                "text": "Responsável: @{if(empty(outputs('Pessoas')?['email']), if(empty(outputs('Pessoas')?['nome']), 'sem responsável', outputs('Pessoas')?['nome']), concat('<at>', outputs('Pessoas')?['nome'], '</at>'))}",
+                "wrap": true
+              },
+              {
+                "type": "FactSet",
+                "facts": [
+                  { "title": "Área", "value": "@{outputs('Campos')?['area']}" },
+                  { "title": "Sprint", "value": "@{outputs('Campos')?['sprint']}" },
+                  { "title": "Estado", "value": "@{outputs('Campos')?['estado']}" },
+                  { "title": "Prioridade", "value": "@{outputs('Pessoas')?['prioridadeTexto']}" },
+                  { "title": "Criado por", "value": "@{outputs('Pessoas')?['criadoPor']}" },
+                  { "title": "Origem", "value": "@{outputs('Pessoas')?['origem']}" }
+                ]
+              }
+            ],
+            "actions": [
+              { "type": "Action.OpenUrl", "title": "Abrir no DevOps", "url": "@{outputs('Pessoas')?['link']}" },
+              { "type": "Action.OpenUrl", "title": "Abrir o board", "url": "@{parameters('boardUrl')}" }
+            ]
+          }
+        },
+        "Postar_card": {
+          "type": "ApiConnection",
+          "runAfter": { "Card": [ "Succeeded" ] },
+          "inputs": {
+            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "method": "post",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "body": {
+              "recipient": {
+                "groupId": "@parameters('teamsGroupId')",
+                "channelId": "@parameters('teamsChannelId')"
+              },
+              "messageBody": "@{string(outputs('Card'))}"
+            }
+          }
+        },
+        "Postar_card_sem_mencao": {
+          "type": "ApiConnection",
+          "runAfter": { "Postar_card": [ "Failed" ] },
+          "inputs": {
+            "host": { "connection": { "name": "@parameters('$connections')['teams']['connectionId']" } },
+            "method": "post",
+            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Channel')}",
+            "body": {
+              "recipient": {
+                "groupId": "@parameters('teamsGroupId')",
+                "channelId": "@parameters('teamsChannelId')"
+              },
+              "messageBody": "@{replace(replace(string(setProperty(outputs('Card'), 'msteams', json('{\"width\":\"Full\",\"entities\":[]}'))), '<at>', ''), '</at>', '')}"
+            }
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "Recusar": {
+            "type": "Response",
+            "kind": "Http",
+            "runAfter": {},
+            "inputs": { "statusCode": 401, "body": "origem não autorizada" }
+          }
+        }
+      }
+    }
+  },
+  "outputs": {}
+}
