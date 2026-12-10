@@ -1,0 +1,208 @@
+# CI/CD do PMO Agent (Onda 0: F2, F3, F4 e decisão D6)
+#
+# Pull request : testes -> prévia no Static Web Apps -> testes de novo contra a prévia
+# Merge/push   : testes -> infraestrutura (Bicep, incremental) -> produção -> teste de fumaça
+#                se o teste de fumaça falhar: volta sozinho à versão anterior e abre uma issue
+#
+# Enquanto as variáveis do repositório (AZURE_CLIENT_ID etc.) não existirem, só os testes rodam.
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ci-cd-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  test:
+    name: test
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: index.html da raiz confere com src/
+        run: npm run build:check
+      - run: npx playwright install --with-deps chromium
+      - name: Testes de ponta a ponta (modo demonstração)
+        run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-testes
+          path: playwright-report/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist/
+          retention-days: 30
+
+  preview:
+    name: prévia do pull request
+    needs: test
+    if: github.event_name == 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Token de publicação do Static Web Apps
+        id: swa
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "${{ vars.SWA_NAME }}" -g "${{ vars.AZURE_RG }}" --query properties.apiKey -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+      - name: Publica a prévia
+        id: deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Testes contra a prévia publicada
+        env:
+          BASE_URL: ${{ steps.deploy.outputs.static_web_app_url }}
+        run: npx playwright test
+
+  close-preview:
+    name: fecha a prévia
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: swa
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "${{ vars.SWA_NAME }}" -g "${{ vars.AZURE_RG }}" --query properties.apiKey -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: close
+
+  infra:
+    name: infraestrutura
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Bicep em modo incremental (nunca apaga recurso)
+        run: |
+          az deployment group create \
+            --resource-group "${{ vars.AZURE_RG }}" \
+            --name "pmo-infra-${{ github.run_number }}" \
+            --mode Incremental \
+            --template-file infra/main.bicep \
+            --parameters swaName="${{ vars.SWA_NAME }}" customDomain="${{ vars.PMO_CUSTOM_DOMAIN }}" \
+            -o none
+
+  deploy:
+    name: produção
+    needs: [test, infra]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.url.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: swa
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "${{ vars.SWA_NAME }}" -g "${{ vars.AZURE_RG }}" --query properties.apiKey -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+      - id: url
+        run: |
+          HOST="${{ vars.PMO_CUSTOM_DOMAIN }}"
+          [ -n "$HOST" ] || HOST=$(az staticwebapp show -n "${{ vars.SWA_NAME }}" -g "${{ vars.AZURE_RG }}" --query defaultHostname -o tsv)
+          echo "url=https://$HOST" >> "$GITHUB_OUTPUT"
+      - name: Publica em produção
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Teste de fumaça em produção (modo demonstração, sem tocar em dados reais)
+        id: smoke
+        env:
+          BASE_URL: ${{ steps.url.outputs.url }}
+        run: sleep 20 && npx playwright test
+
+      # ---- Volta automática à versão anterior (D6) ----
+      - name: Monta a versão anterior
+        if: failure() && steps.smoke.outcome == 'failure' && github.event.before != '0000000000000000000000000000000000000000'
+        run: |
+          git fetch --depth=1 origin "${{ github.event.before }}"
+          git checkout --force "${{ github.event.before }}"
+          npm ci
+          node scripts/build.mjs
+      - name: Publica a versão anterior
+        if: failure() && steps.smoke.outcome == 'failure' && github.event.before != '0000000000000000000000000000000000000000'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+      - name: Registra a volta automática
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "${{ github.repository }}" \
+            --title "Volta automática: teste de fumaça falhou no commit ${GITHUB_SHA::7}" \
+            --body "O teste de fumaça em produção falhou após publicar ${{ github.sha }}. A versão anterior (${{ github.event.before }}) foi republicada automaticamente. Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
