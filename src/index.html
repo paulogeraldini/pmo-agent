@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Board — Azure DevOps</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Crect x='6' y='7' width='6' height='8' rx='1' fill='white'/%3E%3Crect x='6' y='17' width='6' height='5' rx='1' fill='%23bfdbfe'/%3E%3Crect x='13' y='7' width='6' height='5' rx='1' fill='white'/%3E%3Crect x='13' y='14' width='6' height='8' rx='1' fill='%2393c5fd'/%3E%3Crect x='20' y='7' width='6' height='11' rx='1' fill='white'/%3E%3C/svg%3E">
+<style>
+<!-- @inline-css -->
+</style>
+<!-- MSAL (login Entra ID do time). Em produção, fixe uma versão estável no lugar de "latest". -->
+<script src="https://alcdn.msauth.net/browser/2.35.0/js/msal-browser.min.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- SETUP -->
+  <div id="setup-view">
+    <div class="setup-card">
+      <div class="logo">
+        <div class="logo-icon">📋</div>
+        <div>
+          <div class="logo-text">DevOps Board</div>
+          <div class="logo-sub">Integrado com Azure DevOps · Criação via IA</div>
+        </div>
+      </div>
+      <h2>Conectar ao Azure DevOps</h2>
+      <p>Preencha os dados abaixo para sincronizar com seu projeto. O PAT fica apenas na memória do navegador e nunca é enviado a terceiros.</p>
+      <div class="field">
+        <label>Organization</label>
+        <input id="org" placeholder="ex: cooperpix" value="cooperpix"/>
+        <div class="hint">Aparece na URL: <strong>dev.azure.com/cooperpix</strong></div>
+      </div>
+      <div class="field">
+        <label>Project</label>
+        <input id="proj" placeholder="ex: Dados e Business Intelligence" value="Dados e Business Intelligence"/>
+      </div>
+      <div class="field">
+        <label>Personal Access Token (PAT)</label>
+        <input id="pat" type="password" placeholder="Cole seu PAT aqui" value=""/>
+        <div class="hint">Gere em: User Settings → Personal Access Tokens → <strong>Work Items: Read & Write</strong></div>
+      </div>
+      <button class="btn-connect" onclick="connect()">Conectar</button>
+      <div id="conn-status" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- BOARD -->
+  <div class="board-wrap" id="board-view">
+    <div class="top-bar">
+      <div class="top-left">
+        <div class="project-info">
+          <div class="org" id="proj-org"></div>
+          <div class="proj" id="proj-name"></div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn-sm" onclick="openAliasesModal()">👤 Responsáveis</button>
+      <button class="btn-sm" onclick="loadBoard()">⟳ Atualizar</button>
+        <button class="btn-sm" onclick="disconnect()">Desconectar</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" id="tab-btn-board" onclick="showTab('board')">Board</button>
+      <button class="tab" id="tab-btn-sprint" onclick="showTab('sprint')">📊 Sprint</button>
+      
+    </div>
+
+    <!-- BOARD TAB -->
+    <div id="tab-board">
+      <div class="board-scroll">
+      <div class="filter-bar">
+        <label>Área:</label>
+        <select id="filter-area" onchange="renderBoard()"><option value="">Todas</option></select>
+        <label>Tipo:</label>
+        <select id="filter-type" onchange="renderBoard()">
+          <option value="">Todos</option>
+          <option value="bug">bug</option>
+          <option value="melhoria">melhoria</option>
+          <option value="novo-recurso">novo-recurso</option>
+          <option value="análise">análise</option>
+          <option value="suporte">suporte</option>
+        </select>
+        <label>Responsável:</label>
+        <select id="filter-assignee" onchange="renderBoard()"><option value="">Todos</option></select>
+        <span class="filter-count" id="filter-count"></span>
+      </div>
+      <div class="board" id="board"></div>
+
+      </div><!-- /board-scroll -->
+      <div class="ai-panel-wrap">
+      <div id="pbi-panel" style="background:#141414;border:1px solid #2a2a2a;border-radius:10px 10px 0 0;padding:10px 16px;border-bottom:1px solid #1a1a1a;display:none">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <span style="font-size:12px;font-weight:500;color:#888">PBIs recentes</span>
+          <input id="pbi-quick-search" placeholder="Buscar..." style="font-size:12px;font-family:inherit;padding:3px 8px;border:1px solid #2a2a2a;border-radius:5px;background:#111;color:#e8e6e0;width:200px" oninput="quickSearchPBIs(this.value)"/>
+          <button onclick="document.getElementById('pbi-panel').style.display='none'" style="margin-left:auto;font-size:11px;padding:2px 8px;border:1px solid #2a2a2a;border-radius:5px;background:#1a1a1a;color:#666;cursor:pointer">✕</button>
+        </div>
+        <div id="pbi-quick-list" style="display:flex;gap:6px;flex-wrap:wrap;max-height:80px;overflow-y:auto"></div>
+      </div>
+      <div class="ai-panel">
+        <div class="ai-header">
+          <div class="ai-icon">✦</div>
+          <div class="ai-label">Criar task com linguagem natural</div>
+          <div class="ai-hint">A IA interpreta área, prioridade, responsável, sprint e tipo automaticamente</div>
+          <button onclick="togglePBIPanel()" style="font-size:11px;padding:3px 10px;border:1px solid #2a2a2a;border-radius:5px;background:#1a1a2a;color:#60a5fa;cursor:pointer;white-space:nowrap">PBIs recentes</button>
+        </div>
+        <div class="ai-row">
+          <textarea id="ai-input" placeholder="Ex: Bug no relatório de inadimplência do Financeiro para o Gabriel, sprint 4 — está quebrando no cálculo de juros compostos, é urgente pois impacta o fechamento do mês..."></textarea>
+          <button id="voice-btn" class="btn-gen" onclick="toggleVoice()" title="Clique e fale a demanda" style="padding:10px 14px;font-size:16px;background:#1a0a2a;border-color:#7c3aed">🎙️</button>
+          <button class="btn-gen" onclick="generateCard()">Gerar task ↗</button>
+        </div>
+        <div id="ai-preview"></div>
+      </div>
+    </div>
+
+    <!-- ALIASES TAB -->
+    </div>
+
+    <!-- SPRINT DASHBOARD TAB -->
+    <div id="tab-sprint">
+      <div class="sprint-header">
+        <div>
+          <div class="sprint-title">Performance da Sprint</div>
+          <div style="font-size:12px;color:#555;margin-top:2px">Movimentações de cards nos últimos 15 dias</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="sprint-nav">
+            <button onclick="sprintNavPrev()" id="sprint-prev-btn">← Anterior</button>
+            <div class="sprint-period" id="sprint-period-label">—</div>
+            <button onclick="sprintNavNext()" id="sprint-next-btn">Próxima →</button>
+          </div>
+          <button id="sprint-import-btn" class="btn-sm" onclick="importHistoryFromDevOps(true)" style="color:#60a5fa;border-color:#0a2a3a;background:#0a1a2a">↓ Importar histórico</button>
+          <button class="btn-sm" onclick="openExportModal()" style="color:#a78bfa;border-color:#2a1a4a;background:#0f0a1f">📄 Exportar PDF</button>
+          <button class="btn-sm" onclick="clearSprintData()" style="color:#f87171;border-color:#3a1212">🗑 Limpar dados</button>
+        </div>
+      </div>
+      <!-- Status importação -->
+      <div id="sprint-import-status" style="display:none;font-size:12px;color:#60a5fa;background:#0a1a2a;border:1px solid #0a2a3a;border-radius:7px;padding:8px 14px;margin-bottom:14px"></div>
+
+      <!-- Commitment: Planejado vs Entregue -->
+      <div class="sprint-section commitment-bar" id="sprint-commitment"></div>
+
+      <!-- KPIs -->
+      <div class="sprint-kpis" id="sprint-kpis"></div>
+
+      <!-- Bar chart -->
+      <div class="sprint-section">
+        <div class="sprint-section-title">Cards únicos por coluna <span id="sprint-bar-total"></span></div>
+        <div class="bar-chart" id="sprint-bar-chart"></div>
+      </div>
+
+      <!-- Activity log -->
+      <div class="sprint-section">
+        <div class="sprint-section-title">Histórico de movimentações <span id="sprint-log-count"></span></div>
+        <div class="activity-log" id="sprint-activity-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT MODAL -->
+<div class="modal-overlay" id="export-modal" onclick="closeExportModal(event)">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-title">📄 Exportar Relatório PDF</div>
+    <div class="modal-body" style="padding-top:4px">
+      <div style="font-size:12px;color:#555;margin-bottom:16px">Selecione o período para o relatório de performance</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div>
+          <label style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:6px">De</label>
+          <input type="date" id="export-date-from" style="width:100%;font-size:13px;font-family:inherit;padding:7px 10px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;box-sizing:border-box">
+        </div>
+        <div>
+          <label style="font-size:11px;color:#666;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:6px">Até</label>
+          <input type="date" id="export-date-to" style="width:100%;font-size:13px;font-family:inherit;padding:7px 10px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;box-sizing:border-box">
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+          <button class="btn-sm" onclick="setExportPreset('sprint-current')" style="font-size:11px">Sprint atual</button>
+          <button class="btn-sm" onclick="setExportPreset('sprint-prev')" style="font-size:11px">Sprint anterior</button>
+          <button class="btn-sm" onclick="setExportPreset('month')" style="font-size:11px">Mês atual</button>
+          <button class="btn-sm" onclick="setExportPreset('all')" style="font-size:11px">Todo histórico</button>
+        </div>
+      </div>
+      <div id="export-preview" style="margin-top:14px;font-size:12px;color:#555;background:#141414;border:1px solid #222;border-radius:7px;padding:10px 12px;min-height:36px"></div>
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button onclick="generatePDF()" style="flex:1;padding:10px;font-size:13px;font-weight:600;border:1px solid #4c1d95;border-radius:8px;background:#2e1065;color:#a78bfa;cursor:pointer">📄 Gerar PDF</button>
+        <button onclick="document.getElementById('export-modal').classList.remove('open')" style="padding:10px 16px;font-size:13px;border:1px solid #2a2a2a;border-radius:8px;background:#111;color:#666;cursor:pointer">Cancelar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ITEM -->
+<div class="modal-overlay" id="modal" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <div class="modal-title" id="m-title"></div>
+    <div id="m-body"></div>
+    <button class="modal-close" onclick="closeModal()">Fechar</button>
+  </div>
+</div>
+
+<script>
+<!-- @inline-js -->
+</script>
+<div id="aliases-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;align-items:center;justify-content:center">
+  <div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:12px;padding:24px;width:520px;max-width:92vw;max-height:80vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <span style="font-size:15px;font-weight:600;color:#f0ede8">Responsáveis</span>
+      <button onclick="closeAliasesModal()" style="font-size:18px;background:none;border:none;color:#666;cursor:pointer">✕</button>
+    </div>
+    <div style="font-size:13px;color:#666;margin-bottom:16px;line-height:1.5">Cadastre o alias e o e-mail. Ao mencionar o nome no texto, o e-mail é preenchido automaticamente pela IA.</div>
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+      <input id="alias-name-in" placeholder="Alias (ex: Paulo)" style="width:150px;font-size:13px;padding:8px 11px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/>
+      <input id="alias-email-in" placeholder="E-mail completo" style="flex:1;min-width:180px;font-size:13px;padding:8px 11px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/>
+      <button onclick="addAlias()" style="padding:8px 14px;font-size:13px;border:1px solid #0078d4;border-radius:7px;background:#0a1a2a;color:#60a5fa;cursor:pointer;font-family:inherit">+ Adicionar</button>
+    </div>
+    <div id="alias-list"></div>
+  </div>
+</div>
+</body>
+</html>
