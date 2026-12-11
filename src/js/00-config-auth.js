@@ -6,6 +6,10 @@ const ENTRA_CLIENT_ID  = '2f87f40e-81dd-48b9-8a2b-a3a6e30d8779';
 const ENTRA_TENANT_ID  = 'ea055b04-db0c-43bc-bd91-cc2af6d4384b';
 const CLAUDE_PROXY_URL = 'https://pmo-claude-proxy-hzesbgfrhaepdugf.brazilsouth-01.azurewebsites.net/api/claude';
 
+// Modelo de IA da criação de cards. O claude-sonnet-4-5 foi aposentado pela Anthropic em 30/11/2026.
+// Troca de modelo: só esta linha (no U5 passa a vir da configuração da API).
+const AI_MODEL = 'claude-sonnet-5-5';
+
 const AZURE_DEVOPS_SCOPE = ['499b84ac-1321-427f-aa17-267ca6975798/user_impersonation'];
 let msalInstance = null;
 let msalReady = false;
