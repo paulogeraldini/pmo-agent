@@ -90,7 +90,8 @@ if ([string]::IsNullOrWhiteSpace($INTAKE_KEY) -or $INTAKE_KEY -eq 'null' -or $IN
     $INTAKE_KEY = "$INTAKE_KEY".Trim()
     Ok "chave INTAKE_KEY já existe no $SWA_NAME; reaproveitada"
 }
-Ok "assinatura: $SUB_NAME | resource group: $RG"
+$CONTA = AzCli account show --query user.name -o tsv
+Ok "conta do az login: $CONTA | assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
 Passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
@@ -143,40 +144,43 @@ Ok "conexão do SharePoint autorizada"
 # ---------------------------------------------------------------------------
 Passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"
 $PROJECT_ENC = [Uri]::EscapeDataString($DEVOPS_PROJECT)
-$projJson = & az rest --resource $DEVOPS_RESOURCE --url "https://dev.azure.com/$DEVOPS_ORG/_apis/projects/${PROJECT_ENC}?api-version=7.1" -o json 2>$null
-if ($LASTEXITCODE -ne 0) { Falha "sem acesso ao projeto $DEVOPS_PROJECT no DevOps (confira se a conta do 'az login' participa da organização $DEVOPS_ORG)" }
-$PROJECT_ID = (($projJson -join "`n") | ConvertFrom-Json).id
-
-$entitlement = [ordered]@{
-    accessLevel         = @{ accountLicenseType = $ACESSO_DEVOPS }
-    user                = [ordered]@{ origin = 'aad'; originId = $PRINCIPAL_ID; subjectKind = 'servicePrincipal' }
-    projectEntitlements = @( [ordered]@{ group = @{ groupType = 'projectContributor' }; projectRef = @{ id = $PROJECT_ID } } )
-}
-$arqEnt = Join-Path $WORKDIR 'entitlement.json'
-Grava $arqEnt ($entitlement | ConvertTo-Json -Depth 6)
 $arqErro = Join-Path $WORKDIR 'erro-devops.txt'
-$resp = & az rest --resource $DEVOPS_RESOURCE --method post `
-    --url "https://vsaex.dev.azure.com/$DEVOPS_ORG/_apis/userentitlements?api-version=7.1" `
-    --headers "Content-Type=application/json" --body ('@' + $arqEnt) -o json 2>$arqErro
 $adicionou = $false
-if ($LASTEXITCODE -eq 0 -and $resp) {
-    try {
-        $r = ($resp -join "`n") | ConvertFrom-Json
-        if ($r.isSuccess -eq $true -or ($r.operationResult -and $r.operationResult.isSuccess -eq $true)) { $adicionou = $true }
-    } catch { }
+$projJson = & az rest --resource $DEVOPS_RESOURCE --url "https://dev.azure.com/$DEVOPS_ORG/_apis/projects/${PROJECT_ENC}?api-version=7.1" -o json 2>$arqErro
+if ($LASTEXITCODE -eq 0 -and $projJson) {
+    $PROJECT_ID = (($projJson -join "`n") | ConvertFrom-Json).id
+    $entitlement = [ordered]@{
+        accessLevel         = @{ accountLicenseType = $ACESSO_DEVOPS }
+        user                = [ordered]@{ origin = 'aad'; originId = $PRINCIPAL_ID; subjectKind = 'servicePrincipal' }
+        projectEntitlements = @( [ordered]@{ group = @{ groupType = 'projectContributor' }; projectRef = @{ id = $PROJECT_ID } } )
+    }
+    $arqEnt = Join-Path $WORKDIR 'entitlement.json'
+    Grava $arqEnt ($entitlement | ConvertTo-Json -Depth 6)
+    $resp = & az rest --resource $DEVOPS_RESOURCE --method post `
+        --url "https://vsaex.dev.azure.com/$DEVOPS_ORG/_apis/userentitlements?api-version=7.1" `
+        --headers "Content-Type=application/json" --body ('@' + $arqEnt) -o json 2>$arqErro
+    if ($LASTEXITCODE -eq 0 -and $resp) {
+        try {
+            $r = ($resp -join "`n") | ConvertFrom-Json
+            if ($r.isSuccess -eq $true -or ($r.operationResult -and $r.operationResult.isSuccess -eq $true)) { $adicionou = $true }
+        } catch { }
+    }
 }
 if ($adicionou) {
     Ok "Logic App adicionada ao projeto como Contributor (acesso $ACESSO_DEVOPS)"
 } else {
-    Aviso "não consegui adicionar a Logic App ao DevOps sozinho (pode já estar adicionada)."
-    Write-Host "    Se os cards não forem criados, faça uma vez, no navegador:"
+    Aviso "não consegui adicionar a Logic App ao DevOps pelo script (a conta do az: $CONTA)."
+    if ((Test-Path $arqErro) -and (Get-Item $arqErro).Length -gt 0) {
+        $det = (Get-Content $arqErro -Raw); if ($det.Length -gt 600) { $det = $det.Substring(0, 600) }
+        Write-Host "    Mensagem do Azure DevOps:" 
+        Write-Host ("    " + ($det -replace "\s+", ' '))
+    }
+    Write-Host "    Se a mensagem fala de login, MFA ou 'interaction required', rode e tente de novo:"
+    Write-Host "      az login --scope $DEVOPS_RESOURCE/.default"
+    Write-Host "    Ou faça uma vez, no navegador (o script segue para o teste):"
     Write-Host "      1. https://dev.azure.com/$DEVOPS_ORG/_settings/users  ->  Add users"
     Write-Host "      2. Em 'Users or service principals', procure por: $LA_NAME"
     Write-Host "      3. Nível de acesso: Stakeholder  |  Projeto: $DEVOPS_PROJECT  |  Grupo: Contributors"
-    if ((Test-Path $arqErro) -and (Get-Item $arqErro).Length -gt 0) {
-        $det = (Get-Content $arqErro -Raw); if ($det.Length -gt 300) { $det = $det.Substring(0, 300) }
-        Write-Host ("    (detalhe técnico: " + ($det -replace "\s+", ' ') + ")")
-    }
 }
 
 # ---------------------------------------------------------------------------
