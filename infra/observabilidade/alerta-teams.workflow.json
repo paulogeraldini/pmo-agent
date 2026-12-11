@@ -1,0 +1,145 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "teamsChatId": {
+      "type": "String"
+    },
+    "boardUrl": {
+      "type": "String"
+    }
+  },
+  "triggers": {
+    "manual": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "POST",
+        "schema": {}
+      }
+    }
+  },
+  "actions": {
+    "Dados": {
+      "type": "Compose",
+      "runAfter": {},
+      "inputs": {
+        "regra": "@{coalesce(triggerBody()?['data']?['essentials']?['alertRule'], 'Alerta do PMO Agent')}",
+        "condicao": "@{coalesce(triggerBody()?['data']?['essentials']?['monitorCondition'], 'Fired')}",
+        "gravidade": "@{coalesce(triggerBody()?['data']?['essentials']?['severity'], '-')}",
+        "descricao": "@{coalesce(triggerBody()?['data']?['essentials']?['description'], '')}",
+        "quando": "@{coalesce(triggerBody()?['data']?['essentials']?['firedDateTime'], utcNow())}",
+        "alertaId": "@{coalesce(triggerBody()?['data']?['essentials']?['alertId'], '')}"
+      }
+    },
+    "Card": {
+      "type": "Compose",
+      "runAfter": {
+        "Dados": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "type": "AdaptiveCard",
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "version": "1.4",
+        "msteams": {
+          "width": "Full"
+        },
+        "body": [
+          {
+            "type": "TextBlock",
+            "size": "Small",
+            "isSubtle": true,
+            "wrap": true,
+            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'Alerta normalizado', 'Alerta do PMO Agent')} · gravidade @{outputs('Dados')?['gravidade']}"
+          },
+          {
+            "type": "TextBlock",
+            "size": "Medium",
+            "weight": "Bolder",
+            "wrap": true,
+            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), '✅ ', '🚨 ')}@{outputs('Dados')?['regra']}"
+          },
+          {
+            "type": "TextBlock",
+            "wrap": true,
+            "text": "@{outputs('Dados')?['descricao']}"
+          },
+          {
+            "type": "FactSet",
+            "facts": [
+              {
+                "title": "Situação",
+                "value": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'normalizou', 'em alerta')}"
+              },
+              {
+                "title": "Disparou em (UTC)",
+                "value": "@{outputs('Dados')?['quando']}"
+              }
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "type": "Action.OpenUrl",
+            "title": "Abrir o alerta no Azure",
+            "url": "@{concat('https://portal.azure.com/#view/Microsoft_Azure_Monitoring/AlertDetailsTemplateBlade/alertId/', encodeUriComponent(outputs('Dados')?['alertaId']))}"
+          },
+          {
+            "type": "Action.OpenUrl",
+            "title": "Abrir o board",
+            "url": "@{parameters('boardUrl')}"
+          }
+        ]
+      }
+    },
+    "Postar_card": {
+      "type": "ApiConnection",
+      "runAfter": {
+        "Card": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['teams']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+        "body": {
+          "recipient": "@parameters('teamsChatId')",
+          "messageBody": "@{string(outputs('Card'))}"
+        }
+      }
+    },
+    "Postar_como_usuario": {
+      "type": "ApiConnection",
+      "runAfter": {
+        "Postar_card": [
+          "Failed"
+        ]
+      },
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['teams']['connectionId']"
+          }
+        },
+        "method": "post",
+        "path": "/v1.0/teams/conversation/adaptivecard/poster/User/location/@{encodeURIComponent('Group chat')}",
+        "body": {
+          "recipient": "@parameters('teamsChatId')",
+          "messageBody": "@{string(outputs('Card'))}"
+        }
+      }
+    }
+  },
+  "outputs": {}
+}

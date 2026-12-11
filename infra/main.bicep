@@ -15,6 +15,9 @@ param customDomain string = ''
 @description('Local do armazenamento do estado central (S2). Padrão: a região do grupo de recursos (Brasil, por causa dos dados).')
 param storageLocation string = resourceGroup().location
 
+@description('Região do monitoramento (F5). Padrão: a região do grupo de recursos.')
+param monitorLocation string = resourceGroup().location
+
 // O nome do storage é globalmente único: prefixo fixo + sufixo estável derivado do grupo de recursos.
 var storageName = 'stpmodados${take(uniqueString(resourceGroup().id), 6)}'
 
@@ -82,5 +85,34 @@ resource tabelaConfig 'Microsoft.Storage/storageAccounts/tableServices/tables@20
   name: 'pmoconfig'
 }
 
+// ── Observabilidade (F5): Log Analytics + Application Insights ──
+// O Static Web Apps envia ao Application Insights as requisições e as exceções da API quando a
+// configuração APPLICATIONINSIGHTS_CONNECTION_STRING existe (o pipeline a define). Alertas e painel
+// ficam em infra/observabilidade.bicep, publicado à parte para não travar o deploy do board.
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: 'log-pmo-dados'
+  location: monitorLocation
+  tags: tags
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30
+    // Teto de custo: 1 GB por dia (o PMO Agent gera uma fração disso).
+    workspaceCapping: { dailyQuotaGb: 1 }
+  }
+}
+
+resource insights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-pmo-dados'
+  location: monitorLocation
+  tags: tags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logs.id
+    IngestionMode: 'LogAnalytics'
+  }
+}
+
 output swaDefaultHostname string = swa.properties.defaultHostname
 output storageAccountName string = storage.name
+output appInsightsName string = insights.name

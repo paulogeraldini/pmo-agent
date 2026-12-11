@@ -168,6 +168,61 @@ jobs:
             echo "TABLES_CONNECTION configurada no $SWA (storage $STORAGE)."
           fi
 
+      - name: Conecta a API ao Application Insights (telemetria da API no Static Web Apps)
+        run: |
+          RG="${{ vars.AZURE_RG }}"; SWA="${{ vars.SWA_NAME }}"
+          NOME=$(az deployment group show -g "$RG" -n "pmo-infra-${{ github.run_number }}" --query properties.outputs.appInsightsName.value -o tsv)
+          [ -n "$NOME" ] || { echo "nome do Application Insights ausente na saída da implantação"; exit 1; }
+          CONN=$(az resource show -g "$RG" -n "$NOME" --resource-type Microsoft.Insights/components --query properties.ConnectionString -o tsv)
+          echo "::add-mask::$CONN"
+          ATUAL=$(az staticwebapp appsettings list -n "$SWA" -g "$RG" --query "properties.APPLICATIONINSIGHTS_CONNECTION_STRING" -o tsv 2>/dev/null || true)
+          if [ "$ATUAL" = "$CONN" ]; then
+            echo "APPLICATIONINSIGHTS_CONNECTION_STRING já está configurada no $SWA."
+          else
+            az staticwebapp appsettings set -n "$SWA" -g "$RG" --setting-names "APPLICATIONINSIGHTS_CONNECTION_STRING=$CONN" -o none
+            echo "APPLICATIONINSIGHTS_CONNECTION_STRING configurada no $SWA ($NOME)."
+          fi
+
+  # F5: alertas e painel de saúde. Job à parte e sem bloquear: se falhar, o board continua sendo publicado
+  # e o pipeline abre uma issue. Reaproveita a conexão do Teams e o chat que a M1 já usa.
+  observabilidade:
+    name: alertas e painel de saúde
+    needs: infra
+    continue-on-error: true
+    timeout-minutes: 20
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Publica alertas e painel (modo incremental, nunca apaga)
+        id: obs
+        run: |
+          RG="${{ vars.AZURE_RG }}"
+          CHAT=$(az resource show -g "$RG" -n la-pmo-notify --resource-type Microsoft.Logic/workflows --query properties.parameters.teamsChatId.value -o tsv)
+          [ -n "$CHAT" ] || { echo "la-pmo-notify (M1) não encontrada ou sem chat configurado; instale a M1 antes"; exit 1; }
+          HOST="${{ vars.PMO_CUSTOM_DOMAIN }}"
+          [ -n "$HOST" ] || HOST=$(az staticwebapp show -n "${{ vars.SWA_NAME }}" -g "$RG" --query defaultHostname -o tsv)
+          timeout 15m az deployment group create \
+            --resource-group "$RG" \
+            --name "pmo-obs-${{ github.run_number }}" \
+            --mode Incremental \
+            --template-file infra/observabilidade.bicep \
+            --parameters teamsChatId="$CHAT" boardUrl="https://$HOST/" \
+            -o none
+      - name: Registra falha dos alertas
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "${{ github.repository }}" \
+            --title "Alertas e painel de saúde (F5) não foram publicados no commit ${GITHUB_SHA::7}" \
+            --body "O job de observabilidade falhou. O board foi publicado normalmente; só os alertas e o painel ficaram como estavam. Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   deploy:
     name: produção
     needs: [test, infra]

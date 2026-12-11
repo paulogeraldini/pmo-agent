@@ -4,6 +4,7 @@
 // o que permite testar tudo sem Azure.
 
 const { extrairToken } = require('./auth');
+const { validarTelemetria } = require('./telemetria');
 const {
   MS_DIA, MAX_MOVIMENTOS_POR_CHAMADA, CONFIG_PADRAO,
   diaDe, chaveMovimento, validarMovimento, validarApelidos, validarRegras,
@@ -107,8 +108,28 @@ function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = 
     return resposta(200, { regras });
   }
 
+  // F5: erros da interface viram registro de erro (o Application Insights recebe e o alerta observa).
+  async function receberTelemetria(corpo, usuario) {
+    const v = validarTelemetria(corpo);
+    if (!v.ok) return erro(400, v.motivo);
+    for (const e of v.valor) log({ nivel: 'erro', evento: 'interface-erro', usuario: usuario.id, ...e });
+    return resposta(200, { aceitos: v.valor.length });
+  }
+
+  // F5: o administrador força um erro de servidor para conferir se o alerta chega no grupo do Teams.
+  let ultimoTesteDeAlerta = 0;
+  async function testarAlerta(_corpo, usuario) {
+    const t = agora();
+    if (t - ultimoTesteDeAlerta < 60000) return erro(429, 'aguarde 1 minuto entre os testes de alerta');
+    ultimoTesteDeAlerta = t;
+    log({ nivel: 'erro', evento: 'teste-de-alerta', usuario: usuario.id });
+    return erro(500, 'falha provocada de propósito para testar o alerta');
+  }
+
   const TABELA = {
     'moves': { GET: listarMovimentos, POST: gravarMovimentos },
+    'telemetria': { POST: receberTelemetria, semArmazenamento: true },
+    'diagnostico': { POST: testarAlerta, semArmazenamento: true },
     'config': { GET: lerConfig },
     'config/aliases': { POST: alterarApelidos },
     'config/settings': { PUT: gravarRegras },
@@ -125,7 +146,7 @@ function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = 
         await armazenamento.ping();
         return resposta(200, { ok: true, armazenamento: true });
       } catch (e) {
-        log({ evento: 'health-falhou', motivo: e.message });
+        log({ nivel: 'erro', evento: 'health-falhou', motivo: e.message });
         return resposta(503, { ok: false, armazenamento: false });
       }
     }
@@ -136,17 +157,17 @@ function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = 
       const mensagem = metodo === 'DELETE'
         ? 'o histórico não pode ser apagado por esta API'
         : 'método não permitido';
-      return erro(405, mensagem, { headers: { Allow: Object.keys(metodos).join(', ') } });
+      return erro(405, mensagem, { headers: { Allow: Object.keys(metodos).filter((m) => m !== 'semArmazenamento').join(', ') } });
     }
 
     const usuario = await autenticar(headers);
     if (!usuario) return erro(401, 'entre com a sua conta Coopertec', { headers: { 'WWW-Authenticate': 'Bearer' } });
-    if (!armazenamento) return erro(503, 'armazenamento não configurado');
+    if (!armazenamento && !metodos.semArmazenamento) return erro(503, 'armazenamento não configurado');
 
     try {
       return metodo === 'GET' ? await metodos.GET(query, usuario) : await metodos[metodo](body, usuario);
     } catch (e) {
-      log({ evento: 'erro-interno', rota: caminho, motivo: e.message });
+      log({ nivel: 'erro', evento: 'erro-interno', rota: caminho, motivo: e.message });
       return erro(500, 'não foi possível concluir; tente de novo');
     }
   }

@@ -14,9 +14,10 @@ O roadmap de evolução está no documento *PMO Agent — Roadmap de evolução 
 | `src/js/95-demo.js` | Modo demonstração: dados fictícios com `?demo=1` |
 | `scripts/build.mjs` | Gera `dist/index.html` (arquivo único publicado) e o `index.html` da raiz |
 | `src/js/14-estado-central.js` | Sincronização com o servidor do time: histórico, apelidos, regras (S2) |
+| `src/js/15-telemetria.js` | Relato de erros de JavaScript do navegador para a API e botão "Testar alerta de erro" (F5) |
 | `api/` | API do estado central (S2): função gerenciada do Static Web Apps em Node, grava no Table Storage |
 | `tests/` | Testes de ponta a ponta (Playwright) em modo demonstração |
-| `infra/` | Infraestrutura em Bicep e o script de preparação do Azure |
+| `infra/` | Infraestrutura em Bicep e o script de preparação do Azure; `infra/observabilidade.bicep` publica alertas e painel de saúde (F5) |
 | `automation/` | Automações do Teams e do DevOps (ex.: M1, aviso de card novo) |
 | `.github/workflows/ci-cd.yml` | Testes, prévia por pull request, deploy automático e volta automática |
 
@@ -44,6 +45,27 @@ O histórico de movimentações da sprint, os apelidos e as regras do board (lim
 - **Saúde:** `GET /api/health` confirma que a API alcança o armazenamento; o pipeline confere isso depois de cada publicação.
 
 No modo demonstração (`?demo=1`) o login, o Azure DevOps e a IA são simulados em memória: dá para usar todas as telas sem conta e sem tocar em dados reais.
+
+## Observabilidade (F5)
+
+Erros e lentidão avisam o grupo **Gerência Dados e BI** no Teams, sem ninguém precisar olhar painel.
+
+```
+API (Static Web Apps)  ─┐                         ┌─ erro 5xx (1 min)
+Navegador (erros JS) ───┼─► Application Insights ─┼─ API lenta (p95 > 3 s, 15 min)
+Logic Apps (M1, M2) ────┘   (log-pmo-dados)       ├─ 3+ erros de interface (10 min)
+                                                  └─ execução de Logic App com falha
+                                                          │
+                                       Grupo de ação ag-pmo-dados ─► la-pmo-alert ─► card no grupo
+```
+
+- **Quem coleta:** o Static Web Apps envia requisições e exceções da API ao Application Insights quando existe a configuração `APPLICATIONINSIGHTS_CONNECTION_STRING`, que o pipeline (job `infra`) define. O navegador relata erros pelo `POST /api/telemetria`: a API limita o tamanho, apaga token, e-mail e CPF do texto e registra como erro (`interface-erro`). Nenhum script de terceiros entra na página.
+- **Quem avisa:** `infra/observabilidade.bicep` cria os alertas, o grupo de ação e a Logic App `la-pmo-alert`, que posta o card no grupo pela mesma conexão do Teams que a M1 já autorizou (sem novo consentimento). Quando o problema some, um segundo card avisa que normalizou.
+- **Teste de ponta a ponta:** em "Responsáveis e regras do board", o botão **Testar alerta de erro** força um erro 500 de verdade (no máximo 1 por minuto) e o aviso deve chegar no grupo em até 5 minutos.
+- **Painel de saúde:** pasta de trabalho *Saúde do PMO Agent* no Application Insights (chamadas, falhas, p95 por rota, erros da interface, últimos erros).
+- **Não bloqueia o deploy:** o job `alertas e painel de saúde` roda à parte; se falhar, o board é publicado do mesmo jeito e o pipeline abre uma issue.
+- **Custo:** o espaço de logs tem teto de 1 GB por dia e retenção de 30 dias.
+- **Limite conhecido:** se a própria `la-pmo-alert` falhar, o aviso dessa falha não tem por onde sair (os alertas continuam visíveis no Azure Monitor).
 
 ## Do código à produção (decisões D5 e D6)
 

@@ -26,6 +26,12 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - O token Entra vai no cabeçalho `X-Pmo-Token` (o Static Web Apps pode reescrever o `Authorization`).
 - A biblioteca de login (MSAL) fica com versão fixa no CDN (`alcdn.msauth.net/browser/2.35.0`) até o item S1.
 
+## Observabilidade
+- Todo erro que precisa de alerta é registrado com `log({ nivel: 'erro', evento: '...' })` na API: `lib/http.js` o envia como erro, que o Application Insights recebe com gravidade 3. Nome de evento novo que mereça alerta entra em `infra/observabilidade.bicep` (consulta do alerta) e no teste correspondente.
+- Texto que vem do navegador passa por `api/lib/telemetria.js` (limite de tamanho e remoção de token, e-mail, CPF e CNPJ) antes de ir para o log. Nada de CPF, dado de cliente ou credencial em log.
+- Alertas e painel ficam em `infra/observabilidade.bicep`, publicados por um job à parte que não bloqueia o deploy. Alerta novo posta no grupo pela `la-pmo-alert` (grupo de ação `ag-pmo-dados`).
+- Não adicione script de terceiros (SDK de telemetria) à página: o relato de erros usa `src/js/15-telemetria.js` e a API.
+
 ## Particularidades do Azure DevOps
 - `revisedDate` vem como 31/12/9998 na revisão atual: use sempre `System.ChangedDate.newValue`.
 - Normalize estados removendo acentos (NFD) e teste "Impedido QA" antes de "Impedido".
