@@ -104,7 +104,7 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
         ]
       },
       "inputs": {
-        "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
+        "from": "@body('Arquivos')",
         "where": "@and(equals(item()?['IsFolder'], false), endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
       }
     },
@@ -525,7 +525,7 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "11417772958062679527"
+      "templateHash": "14105175363086490892"
     }
   },
   "parameters": {
@@ -654,7 +654,7 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
             ]
           },
           "inputs": {
-            "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
+            "from": "@body('Arquivos')",
             "where": "@and(equals(item()?['IsFolder'], false), endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
           }
         },

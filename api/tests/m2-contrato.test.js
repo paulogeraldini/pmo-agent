@@ -145,3 +145,10 @@ test('PowerShell: nenhuma URL passada ao az leva % ou & (o az do Windows é um .
   const ruins = ps.split(/\r?\n/).filter((l) => /--url\s/.test(l) && /--url\s+[^\s]*[%&]/.test(l));
   assert.deepEqual(ruins, []);
 });
+
+test('Logic App: a lista de arquivos do SharePoint é usada direto (vem como lista, sem campo value)', () => {
+  // erro real na primeira execução: "property 'value' cannot be selected" no Arquivos_recentes
+  const def = JSON.parse(ler('src', 'workflow.json'));
+  assert.equal(def.actions.Arquivos_recentes.inputs.from, "@body('Arquivos')");
+  assert.doesNotMatch(ler('src', 'workflow.json'), /body\('Arquivos'\)\?\['value'\]/);
+});
