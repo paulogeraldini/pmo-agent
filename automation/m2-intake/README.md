@@ -12,9 +12,9 @@ Como funciona, do Teams ao board:
 |---|---|
 | `src/fontes.md` | Fonte única das conversas varridas (editar aqui) |
 | `src/prompt.template.md` | Instruções e contrato do arquivo para o Claude |
-| `src/workflow.json`, `src/main.bicep` | Logic App e conexão do SharePoint |
+| `src/workflow.json`, `src/main.bicep`, `src/main.json` | Logic App e conexão do SharePoint; `main.json` é o modelo compilado do Bicep (os scripts levam este, para não baixar o Bicep na máquina) |
 | `src/deploy.template.sh`, `src/deploy.template.ps1` | Roteiro de instalação (bash para o Cloud Shell; PowerShell para o Windows) |
-| `build.sh` | Gera `deploy-m2.sh` (Cloud Shell), `deploy-m2.ps1` (PowerShell, UTF-8 com BOM) e `prompt-tarefa-agendada.md` |
+| `build.sh` | Recompila `main.json` (precisa do Bicep CLI) e gera `deploy-m2.sh` (Cloud Shell), `deploy-m2.ps1` (PowerShell, UTF-8 com BOM) e `prompt-tarefa-agendada.md` |
 
 Depois de editar `src/`, rode `bash automation/m2-intake/build.sh` e commite os arquivos gerados (o teste `api/tests/m2-contrato.test.js` falha se estiverem defasados).
 

@@ -45,7 +45,7 @@ test('o fontes.md não carrega e-mail, e sim as conversas do Teams', () => {
 test('o script de instalação embute a Logic App e o Bicep atuais', () => {
   const sh = ler('deploy-m2.sh');
   assert.ok(sh.includes(ler('src', 'workflow.json').trim()), 'deploy-m2.sh desatualizado: rode build.sh');
-  assert.ok(sh.includes(ler('src', 'main.bicep').trim()), 'deploy-m2.sh desatualizado: rode build.sh');
+  assert.ok(sh.includes(ler('src', 'main.json').trim()), 'deploy-m2.sh desatualizado: rode build.sh');
   assert.doesNotMatch(sh, /@@/);
 });
 
@@ -81,7 +81,7 @@ test('o script em PowerShell embute a Logic App e o Bicep atuais, com BOM para a
   assert.deepEqual([...bruto.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'sem BOM o Windows PowerShell 5.1 estraga os acentos');
   const ps = bruto.toString('utf8').replace(/\r\n/g, '\n');
   assert.ok(ps.includes(ler('src', 'workflow.json').trim().replace(/\r\n/g, '\n')), 'deploy-m2.ps1 desatualizado: rode build.sh');
-  assert.ok(ps.includes(ler('src', 'main.bicep').trim().replace(/\r\n/g, '\n')), 'deploy-m2.ps1 desatualizado: rode build.sh');
+  assert.ok(ps.includes(ler('src', 'main.json').trim().replace(/\r\n/g, '\n')), 'deploy-m2.ps1 desatualizado: rode build.sh');
   assert.doesNotMatch(ps, /@@/);
   // here-strings fechadas e uma função nunca com o mesmo nome do executável (o PowerShell não diferencia maiúsculas)
   assert.equal((ps.match(/@'\n/g) || []).length, (ps.match(/\n'@/g) || []).length);
@@ -102,4 +102,25 @@ test('o script em PowerShell nunca fecha a janela sem mostrar o motivo', () => {
   const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
   assert.doesNotMatch(ps, /^\s*exit\b/m, 'exit fecha a janela do PowerShell; use throw');
   assert.match(ps, /catch \{[\s\S]*erro: [\s\S]*finally \{[\s\S]*Read-Host "Pressione Enter para fechar"/);
+});
+
+test('os scripts levam o modelo ARM compilado e não dependem de baixar o Bicep', () => {
+  const modelo = JSON.parse(ler('src', 'main.json'));
+  const recursos = modelo.resources.map((r) => r.type);
+  assert.deepEqual(recursos.sort(), ['Microsoft.Logic/workflows', 'Microsoft.Web/connections']);
+  // a Logic App do modelo é a mesma definição de src/workflow.json (main.json em dia com o Bicep)
+  const la = modelo.resources.find((r) => r.type === 'Microsoft.Logic/workflows');
+  // o Bicep guarda o arquivo carregado (loadJsonContent) numa variável do modelo
+  let definicao = la.properties.definition;
+  const ref = typeof definicao === 'string' && definicao.match(/^\[variables\('(.+)'\)\]$/);
+  if (ref) definicao = modelo.variables[ref[1]];
+  assert.deepEqual(definicao, JSON.parse(ler('src', 'workflow.json')), 'rode build.sh com o Bicep CLI');
+  // os parâmetros do Bicep estão no modelo
+  const bicep = ler('src', 'main.bicep');
+  for (const m of bicep.matchAll(/^param (\w+)/gm)) assert.ok(modelo.parameters[m[1]], `parâmetro ${m[1]} fora do main.json: rode build.sh`);
+  for (const arq of ['deploy-m2.sh', 'deploy-m2.ps1']) {
+    const t = fs.readFileSync(path.join(RAIZ, arq), 'utf8');
+    assert.doesNotMatch(t, /--template-file[^\n]*main\.bicep/, `${arq} não pode implantar o .bicep (o az baixa o Bicep da internet)`);
+    assert.match(t, /--template-file[^\n]*main\.json/);
+  }
 });
