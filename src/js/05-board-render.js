@@ -70,7 +70,7 @@ function renderBoard() {
       names.map(n => {
         const parts = n.split(' ');
         const label = parts.length > 1 ? `${parts[0]} ${parts[parts.length-1]}` : n;
-        return `<option value="${n}" ${n === current ? 'selected' : ''}>${label}</option>`;
+        return `<option value="${esc(n)}" ${n === current ? 'selected' : ''}>${esc(label)}</option>`;
       }).join('');
   }
 
@@ -139,13 +139,13 @@ function renderBoard() {
           ondragstart="dragStart(event,${c.id})"
           ondragend="dragEnd(event)"
           onclick="openItem(${c.id})">
-          <div class="card-id">#${c.id} · ${c.areaShort}</div>
-          <div class="card-title">${c.title}</div>
+          <div class="card-id">#${c.id} · ${esc(c.areaShort)}</div>
+          <div class="card-title">${esc(c.title)}</div>
           <div class="card-meta">
             ${c.priority ? `<span class="badge ${priorityBadge(c.priority)}">${priorityLabel(c.priority)}</span>` : ''}
-            ${c.assignedTo ? `<span class="badge b-teal">${c.assignedTo.split(' ')[0]}</span>` : ''}
-            ${c.hours ? `<span class="badge b-gray">${c.hours}h</span>` : ''}
-            ${c.tags.slice(0, 2).map(t => `<span class="badge ${tagBadgeClass(t)}">${t}</span>`).join('')}
+            ${c.assignedTo ? `<span class="badge b-teal">${esc(c.assignedTo.split(' ')[0])}</span>` : ''}
+            ${c.hours ? `<span class="badge b-gray">${esc(c.hours)}h</span>` : ''}
+            ${c.tags.slice(0, 2).map(t => `<span class="badge ${tagBadgeClass(t)}">${esc(t)}</span>`).join('')}
           </div>
           ${staleBadge}
         </div>`;

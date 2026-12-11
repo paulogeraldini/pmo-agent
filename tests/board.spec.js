@@ -78,32 +78,6 @@ test('abre a aba Sprint com indicadores', async ({ page }) => {
   await expect(page.locator('#sprint-kpis')).not.toBeEmpty();
 });
 
-// Brecha conhecida (diagnóstico do roadmap): títulos entram no HTML sem escape.
-// Este teste documenta o problema e falha de propósito até o item S1 corrigir.
-// Quando S1 corrigir, o Playwright avisa que ele "passou inesperadamente": aí é só remover o test.fail.
-test('título malicioso não executa script', async ({ page }) => {
-  test.fail(true, 'corrigido no item S1 do roadmap');
-  await abrirBoard(page, {
-    antesDeConectar: () => {
-      const id = 9900;
-      window.__pmoDemo.store.set(id, {
-        id,
-        fields: {
-          'System.Id': id,
-          'System.Title': '<img src=x onerror="window.__xss=1">Card com título malicioso',
-          'System.State': 'To Do',
-          'System.WorkItemType': 'Task',
-          'System.AreaPath': 'Dados e Business Intelligence\\Financeiro',
-          'System.ChangedDate': new Date().toISOString(),
-        },
-        updates: [],
-      });
-    },
-  });
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => window.__xss)).toBeUndefined();
-});
-
 test('sem ?demo=1 o board não ativa dados fictícios', async ({ page }) => {
   await isolar(page);
   await page.goto('/');

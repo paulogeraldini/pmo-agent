@@ -2,14 +2,17 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dev.azure.com https://login.microsoftonline.com https://pmo-claude-proxy-hzesbgfrhaepdugf.brazilsouth-01.azurewebsites.net; frame-src https://login.microsoftonline.com; object-src 'none'; base-uri 'none'; form-action 'self'"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Board — Azure DevOps</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Crect x='6' y='7' width='6' height='8' rx='1' fill='white'/%3E%3Crect x='6' y='17' width='6' height='5' rx='1' fill='%23bfdbfe'/%3E%3Crect x='13' y='7' width='6' height='5' rx='1' fill='white'/%3E%3Crect x='13' y='14' width='6' height='8' rx='1' fill='%2393c5fd'/%3E%3Crect x='20' y='7' width='6' height='11' rx='1' fill='white'/%3E%3C/svg%3E">
 <style>
 <!-- @inline-css -->
 </style>
-<!-- MSAL (login Entra ID do time). Em produção, fixe uma versão estável no lugar de "latest". -->
-<script src="https://alcdn.msauth.net/browser/2.35.0/js/msal-browser.min.js"></script>
+<!-- MSAL 2.35.0 (login Entra ID), embutido no build a partir do pacote npm com hash travado no package-lock (S1) -->
+<script>
+<!-- @inline-vendor -->
+</script>
 </head>
 <body>
 <div class="app">
@@ -25,7 +28,7 @@
         </div>
       </div>
       <h2>Conectar ao Azure DevOps</h2>
-      <p>Preencha os dados abaixo para sincronizar com seu projeto. O PAT fica apenas na memória do navegador e nunca é enviado a terceiros.</p>
+      <p>O acesso usa o seu login Coopertec (Entra ID). Nenhuma senha ou chave fica guardada no navegador.</p>
       <div class="field">
         <label>Organization</label>
         <input id="org" placeholder="ex: cooperpix" value="cooperpix"/>
@@ -34,11 +37,6 @@
       <div class="field">
         <label>Project</label>
         <input id="proj" placeholder="ex: Dados e Business Intelligence" value="Dados e Business Intelligence"/>
-      </div>
-      <div class="field">
-        <label>Personal Access Token (PAT)</label>
-        <input id="pat" type="password" placeholder="Cole seu PAT aqui" value=""/>
-        <div class="hint">Gere em: User Settings → Personal Access Tokens → <strong>Work Items: Read & Write</strong></div>
       </div>
       <button class="btn-connect" onclick="connect()">Conectar</button>
       <div id="conn-status" class="status-msg"></div>

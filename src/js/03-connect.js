@@ -2,9 +2,8 @@
 async function connect() {
   const org = document.getElementById('org').value.trim();
   const proj = document.getElementById('proj').value.trim();
-  const pat = document.getElementById('pat').value.trim();
-  if (!org || !proj || (!USE_ENTRA && !pat)) { setConnStatus('Preencha todos os campos.', 'err'); return; }
-  cfg = { org, proj, pat };
+  if (!org || !proj) { setConnStatus('Preencha a organização e o projeto.', 'err'); return; }
+  cfg = { org, proj };
   setConnStatus('Conectando<span class="dot">...</span>', 'loading');
   try {
     const r = await fetch(
@@ -16,7 +15,7 @@ async function connect() {
       throw new Error('HTTP ' + r.status + ' — ' + errText.substring(0, 200));
     }
     setConnStatus('Conectado com sucesso!', 'ok');
-    savePAT(org, proj, pat);
+    saveConnCfg(org, proj);
     await loadAreaPaths();
     await loadIterations();
     await loadPBIs();
@@ -28,7 +27,7 @@ async function connect() {
     renderAliases();
     await loadBoard();
   } catch(e) {
-    setConnStatus('Falha na conexão. Verifique org, projeto e PAT. Erro: ' + e.message, 'err');
+    setConnStatus('Falha na conexão. Confira a organização, o projeto e se você está logado com a conta Coopertec. Erro: ' + esc(e.message), 'err');
   }
 }
 

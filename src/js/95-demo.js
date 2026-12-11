@@ -122,7 +122,7 @@
     let body = null;
     try { body = init.body ? JSON.parse(init.body) : null; } catch (e) { body = init.body; }
     if (url.startsWith('https://dev.azure.com/')) { calls.push({ method, url, body }); return devops(method, url, body); }
-    if (url === CLAUDE_PROXY_URL || url.startsWith('https://api.anthropic.com/')) { calls.push({ method, url, body }); return claude(body); }
+    if (url === CLAUDE_PROXY_URL) { calls.push({ method, url, body }); return claude(body); }
     return realFetch(input, init);
   };
 

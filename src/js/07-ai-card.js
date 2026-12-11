@@ -25,11 +25,6 @@ Retorne APENAS JSON válido sem markdown com os campos:
 - pbiId: number ou null (ID do PBI mencionado no texto ex: "PBI 42" ou "vincular ao 42", ou null)
 - tags: array de strings (tipo de demanda: bug/melhoria/novo-recurso/análise/suporte se identificado, e outras tags relevantes; pode ser array vazio)${aliasHint}${areaHint}`;
 
-    // No modo time (USE_ENTRA), a chave da IA fica no servidor — sem prompt.
-    if (!USE_ENTRA) {
-      const apiKey = getKey();
-      if (!apiKey) { const k = prompt('Cole sua chave da API Anthropic (sk-ant-...) para usar a IA:'); if (k && k.startsWith('sk-ant-')) { saveKey(k); } else { preview.innerHTML = '<div class="preview"><span style="color:#f87171;font-size:13px">Chave Anthropic necessária para gerar tasks com IA.</span></div>'; return; } }
-    }
     const body = {
       model: 'claude-sonnet-4-5',
       max_tokens: 600,
@@ -47,8 +42,8 @@ Retorne APENAS JSON válido sem markdown com os campos:
     const areaShort = pending.areaPath ? pending.areaPath.split('\\').pop() : '';
     preview.innerHTML = `
       <div class="preview">
-        <div class="preview-title">${pending.title}</div>
-        <div class="preview-desc">${pending.description}</div>
+        <div class="preview-title">${esc(pending.title)}</div>
+        <div class="preview-desc">${esc(pending.description)}</div>
         <div class="preview-grid">
           <div>
             <div class="pf-label">Tipo</div>
@@ -68,15 +63,15 @@ Retorne APENAS JSON válido sem markdown com os campos:
               ${areaPaths.map(p => {
                 const short = p.split('\\').pop();
                 const selected = pending.areaPath === p ? 'selected' : '';
-                return `<option value="${p}" ${selected}>${short}</option>`;
+                return `<option value="${esc(p)}" ${selected}>${esc(short)}</option>`;
               }).join('')}
             </select>
           </div>
           <div>
             <div class="pf-label">Responsável</div>
             ${pending._resolvedEmail
-              ? `<div class="pf-value" style="font-size:11px">${pending._resolvedEmail}</div>`
-              : `<input class="pf-input" id="pf-assignee" placeholder="e-mail do responsável" value="${pending.assignedToAlias || ''}"/>`
+              ? `<div class="pf-value" style="font-size:11px">${esc(pending._resolvedEmail)}</div>`
+              : `<input class="pf-input" id="pf-assignee" placeholder="e-mail do responsável" value="${esc(pending.assignedToAlias || '')}"/>`
             }
           </div>
           <div>
@@ -87,7 +82,7 @@ Retorne APENAS JSON válido sem markdown com os campos:
             <div class="pf-label">Iteração</div>
             <select class="pf-input" id="pf-iteration">
               <option value="">— Sem iteração —</option>
-              ${iterations.map(i => `<option value="${i.path}" ${pending.iteration && i.name.toLowerCase().includes((pending.iteration||'').toLowerCase()) ? 'selected' : ''}>${i.name}</option>`).join('')}
+              ${iterations.map(i => `<option value="${esc(i.path)}" ${pending.iteration && i.name.toLowerCase().includes((pending.iteration||'').toLowerCase()) ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}
             </select>
           </div>
           <div style="grid-column:1/-1">
@@ -97,7 +92,7 @@ Retorne APENAS JSON válido sem markdown com os campos:
             </div>
             <select class="pf-input" id="pf-pbi" size="4" style="height:auto">
               <option value="">— Nenhum —</option>
-              ${pbis.map(p => `<option value="${p.id}" ${pending.pbiId == p.id ? 'selected' : ''}>#${p.id} · ${p.title}</option>`).join('')}
+              ${pbis.map(p => `<option value="${esc(p.id)}" ${pending.pbiId == p.id ? 'selected' : ''}>#${esc(p.id)} · ${esc(p.title)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -116,7 +111,7 @@ Retorne APENAS JSON válido sem markdown com os campos:
       </div>`;
     renderTagsEditor();
   } catch(e) {
-    preview.innerHTML = `<div class="preview"><span style="font-size:13px;color:#f87171">Erro ao gerar: ${e.message}.<br>Para uso local, insira sua chave Anthropic no topo do arquivo HTML.</span></div>`;
+    preview.innerHTML = `<div class="preview"><span style="font-size:13px;color:#f87171">Erro ao gerar: ${esc(e.message)}.</span></div>`;
   }
 }
 
@@ -137,8 +132,8 @@ function renderPBIPanel() {
   if (!pbis.length) { list.innerHTML = '<span style="font-size:12px;color:#555">Nenhum PBI encontrado</span>'; return; }
   list.innerHTML = pbis.map(p => `
     <div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis"
-      onclick="selectPBI(${p.id})" title="#${p.id} · ${p.title}">
-      <span style="color:#555">#${p.id}</span> <span style="color:#ccc">${p.title.substring(0,40)}${p.title.length>40?'...':''}</span>
+      onclick="selectPBI(${jsArg(p.id)})" title="#${esc(p.id)} · ${esc(p.title)}">
+      <span style="color:#555">#${esc(p.id)}</span> <span style="color:#ccc">${esc(p.title.substring(0,40))}${p.title.length>40?'...':''}</span>
     </div>`).join('');
 }
 
@@ -158,7 +153,7 @@ async function searchPBIs(term) {
   const sel = document.getElementById('pf-pbi');
   if (!sel) return;
   sel.innerHTML = '<option value="">— Nenhum —</option>' +
-    pbis.map(p => `<option value="${p.id}">#${p.id} · ${p.title}</option>`).join('');
+    pbis.map(p => `<option value="${esc(p.id)}">#${esc(p.id)} · ${esc(p.title)}</option>`).join('');
 }
 
 function cancelPreview() {
@@ -173,7 +168,7 @@ function renderTagsEditor() {
   if (!list) return;
   list.innerHTML = pendingTags.map((t, i) => `
     <div class="tag-chip">
-      <span class="tag-label badge ${tagBadgeClass(t)}" style="border-radius:999px">${t}</span>
+      <span class="tag-label badge ${tagBadgeClass(t)}" style="border-radius:999px">${esc(t)}</span>
       <span class="tag-remove" onclick="removeTag(${i})">×</span>
     </div>`).join('');
 }
@@ -247,12 +242,12 @@ async function createItem() {
       } catch(e) { console.warn('link PBI failed:', e); }
     }
 
-    preview.innerHTML = `<div class="preview"><span style="color:#4ade80;font-size:13px;font-weight:500">✓ ${workItemType} #${created.id} criado com sucesso no Azure DevOps!${pbiId ? ' Vinculado ao PBI #'+pbiId : ''}</span></div>`;
+    preview.innerHTML = `<div class="preview"><span style="color:#4ade80;font-size:13px;font-weight:500">✓ ${esc(workItemType)} #${esc(created.id)} criado com sucesso no Azure DevOps!${pbiId ? ' Vinculado ao PBI #'+esc(pbiId) : ''}</span></div>`;
     document.getElementById('ai-input').value = '';
     pending = null; pendingTags = [];
     setTimeout(() => { document.getElementById('ai-preview').innerHTML = ''; loadBoard(); }, 2000);
   } catch(e) {
-    preview.innerHTML = `<div class="preview"><span style="color:#f87171;font-size:13px">Erro ao criar: ${e.message}</span></div>`;
+    preview.innerHTML = `<div class="preview"><span style="color:#f87171;font-size:13px">Erro ao criar: ${esc(e.message)}</span></div>`;
   }
 }
 

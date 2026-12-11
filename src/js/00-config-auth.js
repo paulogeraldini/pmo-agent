@@ -1,13 +1,7 @@
-// ── CONFIG ──────────────────────────────────────────────
-const ANTHROPIC_API_KEY = ''; // loaded dynamically via getKey() // deixe vazio — a chave é injetada pelo Claude.ai quando rodando lá
-// Para uso local, insira sua chave aqui: 'sk-ant-...'
-
-// ── AUTENTICAÇÃO DO TIME (Entra ID) ──────────────────────
-// Enquanto USE_ENTRA = false, o board funciona EXATAMENTE como antes
-// (PAT do Azure DevOps + chave da IA salvos no dispositivo).
-// Depois de criar o App Registration e publicar a Function, preencha os 3
-// valores abaixo e vire USE_ENTRA para true. Nada mais precisa mudar.
-const USE_ENTRA        = true;
+// ── AUTENTICAÇÃO (Entra ID) ──────────────────────────────
+// Desde o S1 o board só funciona com o login Coopertec: o Azure DevOps recebe o token
+// do Entra ID e a IA passa pelo proxy (a chave da Anthropic fica no servidor).
+// Não existe mais PAT nem chave de IA no navegador.
 const ENTRA_CLIENT_ID  = '2f87f40e-81dd-48b9-8a2b-a3a6e30d8779';
 const ENTRA_TENANT_ID  = 'ea055b04-db0c-43bc-bd91-cc2af6d4384b';
 const CLAUDE_PROXY_URL = 'https://pmo-claude-proxy-hzesbgfrhaepdugf.brazilsouth-01.azurewebsites.net/api/claude';
@@ -18,7 +12,6 @@ let msalReady = false;
 function _apiScope() { return ['api://' + ENTRA_CLIENT_ID + '/access_as_user']; }
 
 async function initAuth() {
-  if (!USE_ENTRA) return null;
   if (typeof msal === 'undefined') { console.error('MSAL não carregou'); return null; }
   msalInstance = new msal.PublicClientApplication({
     auth: {
@@ -48,29 +41,30 @@ async function getToken(scopes) {
 const getApiToken    = () => getToken(_apiScope());
 const getDevOpsToken = () => getToken(AZURE_DEVOPS_SCOPE);
 
-// Chamada de IA: proxy (token Entra) no modo time; senão, direto na Anthropic
-// com a chave do dispositivo — igual ao comportamento original.
+// O login começa na carga da página; quem precisa de token espera por ele.
+let authPromise = null;
+function ensureAuth() {
+  if (!authPromise) authPromise = initAuth();
+  return authPromise;
+}
+
+// Chamada de IA: sempre pelo proxy, com o token Entra do usuário.
 async function callClaude(body) {
-  if (USE_ENTRA) {
-    const token = await getApiToken();
-    const r = await fetch(CLAUDE_PROXY_URL, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    return r.json();
-  }
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  await ensureAuth();
+  if (!msalReady) throw new Error('login Coopertec pendente; recarregue a página e entre com a sua conta');
+  const token = await getApiToken();
+  const r = await fetch(CLAUDE_PROXY_URL, {
     method: 'POST',
-    headers: { 'Content-Type':'application/json', 'x-api-key': getKey(), 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
   return r.json();
 }
 
-// Header do Azure DevOps: Bearer (Entra) no modo time, senão Basic (PAT).
+// Header do Azure DevOps: sempre Bearer com o token Entra do usuário.
 async function authHeader() {
-  if (USE_ENTRA && msalReady) { try { return 'Bearer ' + await getDevOpsToken(); } catch(e) { console.error(e); } }
-  return 'Basic ' + btoa(':' + (cfg.pat || ''));
+  await ensureAuth();
+  if (!msalReady) throw new Error('login Coopertec pendente; recarregue a página e entre com a sua conta');
+  return 'Bearer ' + await getDevOpsToken();
 }
 

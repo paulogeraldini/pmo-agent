@@ -147,7 +147,7 @@ async function importHistoryFromDevOps(forceReimport) {
       renderSprintDashboard();
     }, 2500);
   } catch(e) {
-    if (statusEl) statusEl.innerHTML = `❌ Erro na importação: ${e.message}`;
+    if (statusEl) statusEl.innerHTML = `❌ Erro na importação: ${esc(e.message)}`;
     if (btnEl) btnEl.disabled = false;
   } finally {
     sprintImporting = false;
@@ -281,8 +281,8 @@ function renderSprintDashboard() {
           <div class="act-item">
             <div class="act-dot" style="background:${toColor}"></div>
             <div class="act-info">
-              <div class="act-title">#${m.id} ${m.title}</div>
-              <div class="act-meta">${fromName} → <span style="color:${toColor}">${m.toColName}</span>${m.assignedTo ? ' · ' + m.assignedTo.split(' ')[0] : ''}${m.areaShort ? ' · ' + m.areaShort : ''}</div>
+              <div class="act-title">#${esc(m.id)} ${esc(m.title)}</div>
+              <div class="act-meta">${fromName} → <span style="color:${toColor}">${esc(m.toColName)}</span>${m.assignedTo ? ' · ' + esc(m.assignedTo.split(' ')[0]) : ''}${m.areaShort ? ' · ' + esc(m.areaShort) : ''}</div>
             </div>
             <div class="act-time">${timeStr}</div>
           </div>`;
