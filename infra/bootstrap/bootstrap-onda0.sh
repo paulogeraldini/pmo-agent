@@ -5,6 +5,9 @@
 # Rode UMA vez no Azure Cloud Shell (Bash), logado com a conta dona da assinatura:
 #     bash bootstrap-onda0.sh
 #
+# Para rodar sem nenhuma pergunta, informe o orçamento mensal antes:
+#     BUDGET_AMOUNT=100 bash bootstrap-onda0.sh
+#
 # O que o script faz:
 #   1. Cria a identidade do pipeline (app "pmo-agent-github") com credencial federada
 #      do GitHub (OIDC, sem senha) e papel Contributor só no RG-BI-CooperTec
@@ -154,8 +157,12 @@ fi
 
 # ---------------------------------------------------------------------------
 passo "5/6 Orçamento mensal dos recursos do PMO (etiqueta sistema=pmo-agent)"
-read -r -p "    Valor máximo por mês, na moeda da assinatura [100]: " VALOR
+VALOR="${BUDGET_AMOUNT:-}"
+if [ -z "$VALOR" ]; then
+  read -r -t 120 -p "    Valor máximo por mês, na moeda da assinatura [100]: " VALOR || true
+fi
 VALOR="${VALOR:-100}"
+case "$VALOR" in ''|*[!0-9]*) falha "valor do orçamento deve ser um número inteiro (recebido: $VALOR)";; esac
 INICIO="$(date -u +%Y-%m-01)T00:00:00Z"
 FIM="$(( $(date -u +%Y) + 2 ))-12-31T00:00:00Z"
 jq -n --argjson v "$VALOR" --arg i "$INICIO" --arg f "$FIM" --arg e "$BUDGET_EMAIL" '{
