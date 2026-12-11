@@ -606,7 +606,7 @@ az group show -n "$RG" -o none 2>/dev/null || falha "resource group $RG não enc
 az staticwebapp show -n "$SWA_NAME" -g "$RG" -o none 2>/dev/null || falha "Static Web Apps $SWA_NAME não encontrado em $RG"
 
 INTAKE_KEY="$(az staticwebapp appsettings list -n "$SWA_NAME" -g "$RG" --query 'properties.INTAKE_KEY' -o tsv 2>/dev/null || true)"
-if [ -z "$INTAKE_KEY" ] || [ "$INTAKE_KEY" = "null" ]; then
+if [ -z "$INTAKE_KEY" ] || [ "$INTAKE_KEY" = "null" ] || [ "$INTAKE_KEY" = "None" ]; then
   INTAKE_KEY="$(openssl rand -hex 32)"
   az staticwebapp appsettings set -n "$SWA_NAME" -g "$RG" --setting-names "INTAKE_KEY=$INTAKE_KEY" -o none
   ok "chave INTAKE_KEY criada no $SWA_NAME"
