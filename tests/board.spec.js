@@ -62,6 +62,9 @@ test('cria um card com a IA e envia para o DevOps', async ({ page }) => {
   await page.getByRole('button', { name: 'Criar no Azure DevOps' }).click();
   await expect(page.locator('#ai-preview')).toContainText('criado com sucesso');
 
+  const ia = (await chamadas(page)).find((c) => c.url.includes('/api/claude'));
+  expect(ia.body.model).toBe('claude-sonnet-5-5');
+
   const post = (await chamadas(page)).find((c) => c.method === 'POST' && c.url.includes('/workitems/'));
   expect(post.body).toEqual(
     expect.arrayContaining([

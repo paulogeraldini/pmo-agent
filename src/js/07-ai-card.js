@@ -26,7 +26,7 @@ Retorne APENAS JSON válido sem markdown com os campos:
 - tags: array de strings (tipo de demanda: bug/melhoria/novo-recurso/análise/suporte se identificado, e outras tags relevantes; pode ser array vazio)${aliasHint}${areaHint}`;
 
     const body = {
-      model: 'claude-sonnet-4-5',
+      model: AI_MODEL,
       max_tokens: 600,
       system: sys,
       messages: [{ role:'user', content: input }]
