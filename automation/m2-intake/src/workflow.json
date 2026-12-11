@@ -201,7 +201,7 @@
                         }
                       }
                     },
-                    "Definir_resultado": {
+                    "Definir_resultado_nova": {
                       "type": "SetVariable",
                       "runAfter": {
                         "Tentar_com_area": [
@@ -221,10 +221,10 @@
                         "value": "@int(coalesce(actions('Criar_card')?['outputs']?['body']?['id'], actions('Criar_card_sem_area')?['outputs']?['body']?['id'], 0))"
                       }
                     },
-                    "Definir_erro": {
+                    "Definir_erro_nova": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Definir_resultado": [
+                        "Definir_resultado_nova": [
                           "Succeeded"
                         ]
                       },
@@ -256,7 +256,7 @@
                         }
                       }
                     },
-                    "Definir_resultado": {
+                    "Definir_resultado_comentario": {
                       "type": "SetVariable",
                       "runAfter": {
                         "Comentar_no_card": [
@@ -270,10 +270,10 @@
                         "value": "@if(equals(actions('Comentar_no_card')?['status'], 'Succeeded'), int(items('Para_cada_item')?['cardId']), 0)"
                       }
                     },
-                    "Definir_erro": {
+                    "Definir_erro_comentario": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Definir_resultado": [
+                        "Definir_resultado_comentario": [
                           "Succeeded"
                         ]
                       },
