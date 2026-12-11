@@ -912,8 +912,9 @@ async function dropCard(colIdx) {
 // ── RENDER BOARD ─────────────────────────────────────────
 // WIP limits por coluna (0 = sem limite)
 const WIP_LIMITS = [0, 5, 3, 2, 0];
-const STALE_WARN_DAYS = 3;
-const STALE_DANGER_DAYS = 7;
+// Valores iniciais; o servidor do time (S2) sobrescreve com as regras editáveis.
+let STALE_WARN_DAYS = 3;
+let STALE_DANGER_DAYS = 7;
 
 function getStaleInfo(itemId, colIdx) {
   if (colIdx !== 1 && colIdx !== 2) return null;
@@ -1336,6 +1337,11 @@ async function createItem() {
 }
 
 // ── ALIASES ──────────────────────────────────────────────
+// Apelidos que sempre existem (o board os recoloca se faltarem).
+const ALIASES_PADRAO = {
+  'Gabriel': 'gabriel.preste@coopertec.com.br',
+  'gabriel': 'gabriel.preste@coopertec.com.br'
+};
 function addAlias() {
   const name = document.getElementById('alias-name-in').value.trim();
   const email = document.getElementById('alias-email-in').value.trim();
@@ -1345,8 +1351,14 @@ function addAlias() {
   document.getElementById('alias-email-in').value = '';
   saveAliases();
   renderAliases();
+  enviarAlteracaoApelidos({ set: { [name]: email } });
 }
-function removeAlias(name) { delete aliases[name]; saveAliases(); renderAliases(); }
+function removeAlias(name) {
+  delete aliases[name];
+  saveAliases();
+  renderAliases();
+  enviarAlteracaoApelidos({ remove: [name] });
+}
 function saveAliases() {
   try { localStorage.setItem('devops_board_aliases', JSON.stringify(aliases)); } catch(e) {}
 }
@@ -1396,8 +1408,11 @@ function showTab(t) {
     btnBoard.classList.remove('active');
     btnSprint.classList.add('active');
     renderSprintDashboard();
-    // Importação automática na primeira vez
-    if (cfg && cfg.org) importHistoryFromDevOps(false);
+    // S2: traz o histórico mais recente do time antes de decidir se precisa importar
+    sincronizarEstado().then(() => {
+      // Importação automática só se ninguém do time importou ainda
+      if (cfg && cfg.org) importHistoryFromDevOps(false);
+    });
   } else {
     board.style.display = 'flex';
     sprint.style.display = 'none';
@@ -1434,7 +1449,7 @@ function recordMove(item, fromCol, toCol) {
     const todayKey = new Date().toDateString();
     const dup = log.find(e => e.id === item.id && e.toCol === toCol && e.fromCol === fromCol && new Date(e.ts).toDateString() === todayKey);
     if (dup) return;
-    log.push({
+    const entry = {
       ts: now,
       id: item.id,
       title: item.title,
@@ -1444,9 +1459,12 @@ function recordMove(item, fromCol, toCol) {
       areaShort: item.areaShort || '',
       assignedTo: item.assignedTo || '',
       source: 'manual'
-    });
+    };
+    log.push(entry);
     const sixMonthsAgo = now - 180 * 24 * 60 * 60 * 1000;
     localStorage.setItem(SPRINT_STORAGE_KEY, JSON.stringify(log.filter(e => e.ts >= sixMonthsAgo)));
+    // S2: o movimento também vai para o histórico compartilhado do time.
+    enfileirarMovimentos([entry]);
   } catch(e) { console.warn('sprint record error:', e); }
 }
 
@@ -1705,12 +1723,15 @@ function generatePDF() {
 }
 
 function clearSprintData() {
-  if (!confirm('Limpar todo o histórico de movimentações (incluindo dados importados do Azure DevOps)? Esta ação não pode ser desfeita.')) return;
+  // S2: o histórico é do time e fica no servidor. Esta ação só limpa a cópia deste navegador
+  // (que volta na próxima sincronização); apagar o histórico do time exige o OK do Paulo.
+  if (!confirm('Limpar a cópia do histórico guardada neste navegador? O histórico compartilhado do time não é apagado e volta na próxima sincronização.')) return;
   try {
     localStorage.removeItem(SPRINT_STORAGE_KEY);
     localStorage.removeItem(SPRINT_IMPORT_KEY);
   } catch(e) {}
   renderSprintDashboard();
+  sincronizarEstado(true);
 }
 
 function sprintNavPrev() { sprintOffset -= 1; renderSprintDashboard(); }
@@ -1721,7 +1742,8 @@ function sprintNavNext() {
 // ── IMPORTAR HISTÓRICO DO AZURE DEVOPS ───────────────────
 async function importHistoryFromDevOps(forceReimport) {
   if (sprintImporting) return;
-  const alreadyDone = localStorage.getItem(SPRINT_IMPORT_KEY);
+  // S2: se qualquer pessoa do time já importou, o histórico veio do servidor e não precisa importar de novo.
+  const alreadyDone = localStorage.getItem(SPRINT_IMPORT_KEY) || loadSprintMoves().some(m => m.source === 'devops');
   if (alreadyDone && !forceReimport) return;
 
   sprintImporting = true;
@@ -1853,6 +1875,9 @@ async function importHistoryFromDevOps(forceReimport) {
     const pruned = deduped.filter(e => e.ts >= sixMonthsAgo);
     localStorage.setItem(SPRINT_STORAGE_KEY, JSON.stringify(pruned));
     localStorage.setItem(SPRINT_IMPORT_KEY, new Date().toISOString());
+    // S2: o histórico importado sobe para o servidor e passa a valer para o time todo.
+    try { await enviarHistoricoCompleto(); estadoMarcar(true); }
+    catch (e) { estadoMarcar(false); console.warn('histórico importado ainda não subiu; será reenviado:', e.message); }
 
     if (statusEl) {
       const breakdown = COLS.map((col, i) => {
@@ -2085,13 +2110,255 @@ function stopVoice() {
 // ── ALIASES MODAL ────────────────────────────────────────
 function openAliasesModal() {
   renderAliases();
+  preencherFormularioRegras();
+  renderEstadoStatus();
+  document.getElementById('regras-status').textContent = '';
   document.getElementById('aliases-modal').style.display = 'flex';
+  sincronizarEstado();
 }
 function closeAliasesModal() {
   document.getElementById('aliases-modal').style.display = 'none';
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAliasesModal(); });
 
+// ── ESTADO CENTRAL (S2) ──────────────────────────────────
+// O histórico de movimentações, os apelidos e as regras do board (WIP e dias parado) passam a
+// morar no servidor (Table Storage, via /api). Todo mundo do time vê os mesmos números.
+// O navegador guarda só uma cópia para abrir rápido e para funcionar se o servidor cair:
+// movimentos que não subiram ficam numa fila e são reenviados sozinhos.
+const ESTADO_API = '/api';
+const FILA_KEY = 'pmo_fila_envio';              // movimentos ainda não enviados ao servidor
+const MIGRADO_KEY = 'pmo_s2_migrado';           // histórico e apelidos deste navegador já foram para o servidor
+const ENVIO_COMPLETO_KEY = 'pmo_envio_completo_pendente'; // o histórico inteiro deste navegador precisa subir (migração ou importação do DevOps)
+const APELIDOS_PENDENTES_KEY = 'pmo_apelidos_pendentes'; // apelido editado sem o servidor
+const FILA_MAX = 5000;
+const LOTE_ENVIO = 200;
+const INTERVALO_SYNC_MS = 60000;
+const SYNC_MIN_INTERVALO_MS = 15000;
+
+let estadoOnline = null;       // null = ainda não tentou; true/false = resultado da última tentativa
+let estadoUltimaSync = null;
+let estadoSyncEmCurso = null;
+let estadoDescargaEmCurso = null;
+
+async function estadoFetch(caminho, opcoes = {}) {
+  await ensureAuth();
+  if (!msalReady) throw new Error('login pendente');
+  const token = await getApiToken();
+  const r = await fetch(ESTADO_API + caminho, {
+    ...opcoes,
+    headers: { 'X-Pmo-Token': token, 'Content-Type': 'application/json' },
+  });
+  let corpo = null;
+  try { corpo = await r.json(); } catch (e) { /* resposta sem JSON (ex.: API fora do ar) */ }
+  if (!r.ok || corpo === null) {
+    const e = new Error((corpo && corpo.erro) || 'HTTP ' + r.status);
+    e.status = r.status;
+    throw e;
+  }
+  return corpo;
+}
+
+function estadoMarcar(online) {
+  estadoOnline = online;
+  if (online) estadoUltimaSync = new Date();
+  renderEstadoStatus();
+}
+
+function renderEstadoStatus() {
+  const el = document.getElementById('estado-status');
+  if (!el) return;
+  if (estadoOnline === null) { el.textContent = 'Sincronizando com o time...'; return; }
+  if (estadoOnline) {
+    const hora = estadoUltimaSync.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    el.textContent = 'Dados compartilhados com o time · atualizado às ' + hora;
+  } else {
+    el.textContent = 'Sem conexão com o servidor do time. Usando os dados deste navegador; o que você fizer será enviado depois.';
+  }
+}
+
+// ── Fila de envio ────────────────────────────────────────
+function lerFila() {
+  try { const f = JSON.parse(localStorage.getItem(FILA_KEY) || '[]'); return Array.isArray(f) ? f : []; } catch (e) { return []; }
+}
+function gravarFila(fila) {
+  try { localStorage.setItem(FILA_KEY, JSON.stringify(fila.slice(-FILA_MAX))); } catch (e) { console.warn('fila de envio cheia:', e); }
+}
+
+const chaveFila = (m) => [m.source, m.id, m.fromCol, m.toCol, m.ts].join('|');
+
+function enfileirarMovimentos(lista) {
+  if (!lista || !lista.length) return Promise.resolve();
+  const fila = lerFila();
+  const vistos = new Set(fila.map(chaveFila));
+  for (const m of lista) {
+    if (vistos.has(chaveFila(m))) continue;
+    vistos.add(chaveFila(m));
+    fila.push(m);
+  }
+  gravarFila(fila);
+  return descarregarFila();
+}
+
+// Envia a fila em lotes. Só tira da fila o que o servidor confirmou.
+// Uma descarga por vez: quem chama durante uma descarga em curso espera pela mesma.
+function descarregarFila() {
+  if (estadoDescargaEmCurso) return estadoDescargaEmCurso;
+  const p = (async () => {
+    try {
+      let fila = lerFila();
+      while (fila.length) {
+        const lote = fila.slice(0, LOTE_ENVIO);
+        const r = await estadoFetch('/moves', { method: 'POST', body: JSON.stringify({ moves: lote }) });
+        if (r.rejeitados && r.rejeitados.length) console.warn('movimentos recusados pelo servidor:', r.rejeitados);
+        fila = lerFila().slice(lote.length); // a fila pode ter crescido durante o envio
+        gravarFila(fila);
+      }
+      return true;
+    } catch (e) {
+      // 400 = o servidor recusou o lote inteiro (dados inválidos): descarta para não travar a fila.
+      if (e.status === 400) { gravarFila(lerFila().slice(LOTE_ENVIO)); console.warn('lote descartado:', e.message); return false; }
+      estadoMarcar(false);
+      console.warn('envio adiado:', e.message);
+      return false;
+    }
+  })();
+  estadoDescargaEmCurso = p;
+  // Libera só depois de registrar a promessa (uma fila vazia termina antes de a linha acima rodar).
+  p.finally(() => { if (estadoDescargaEmCurso === p) estadoDescargaEmCurso = null; });
+  return p;
+}
+
+// ── Sincronização ────────────────────────────────────────
+function aplicarRegras(r) {
+  if (!r) return;
+  WIP_LIMITS.splice(0, WIP_LIMITS.length, ...r.wipLimits);
+  STALE_WARN_DAYS = r.staleWarnDays;
+  STALE_DANGER_DAYS = r.staleDangerDays;
+}
+
+function preencherFormularioRegras() {
+  WIP_LIMITS.forEach((n, i) => { const el = document.getElementById('regra-wip-' + i); if (el) el.value = n; });
+  const a = document.getElementById('regra-parado-alerta'); if (a) a.value = STALE_WARN_DAYS;
+  const c = document.getElementById('regra-parado-critico'); if (c) c.value = STALE_DANGER_DAYS;
+}
+
+function atualizarTelasDoEstado() {
+  renderAliases();
+  preencherFormularioRegras();
+  if (typeof items !== 'undefined' && items.length) renderBoard();
+  const sprint = document.getElementById('tab-sprint');
+  if (sprint && sprint.style.display !== 'none') renderSprintDashboard();
+}
+
+// Envia lotes direto ao servidor (o servidor ignora repetidos: gravar de novo é seguro).
+async function enviarEmLotes(lista) {
+  for (let i = 0; i < lista.length; i += LOTE_ENVIO) {
+    const r = await estadoFetch('/moves', { method: 'POST', body: JSON.stringify({ moves: lista.slice(i, i + LOTE_ENVIO) }) });
+    if (r.rejeitados && r.rejeitados.length) console.warn('movimentos recusados pelo servidor:', r.rejeitados.length);
+  }
+}
+
+// Sobe o histórico inteiro guardado neste navegador. Usado na migração e depois da importação do DevOps.
+async function enviarHistoricoCompleto() {
+  localStorage.setItem(ENVIO_COMPLETO_KEY, '1');
+  await enviarEmLotes(loadSprintMoves());
+  localStorage.removeItem(ENVIO_COMPLETO_KEY);
+}
+
+// Primeira vez com o servidor: o que existe neste navegador sobe para o time (sem duplicar).
+async function migrarDadosLocais() {
+  if (!localStorage.getItem(MIGRADO_KEY)) {
+    localStorage.setItem(ENVIO_COMPLETO_KEY, '1');
+    if (Object.keys(aliases).length) await estadoFetch('/config/aliases', { method: 'POST', body: JSON.stringify({ set: aliases }) });
+    localStorage.setItem(MIGRADO_KEY, new Date().toISOString());
+  }
+  if (localStorage.getItem(ENVIO_COMPLETO_KEY)) await enviarHistoricoCompleto();
+}
+
+async function sincronizarEstado(forcar) {
+  if (estadoSyncEmCurso) return estadoSyncEmCurso;
+  if (!forcar && estadoUltimaSync && Date.now() - estadoUltimaSync.getTime() < SYNC_MIN_INTERVALO_MS) return;
+  const p = (async () => {
+    try {
+      await descarregarFila();
+      await migrarDadosLocais();
+      if (localStorage.getItem(APELIDOS_PENDENTES_KEY) && Object.keys(aliases).length) {
+        await estadoFetch('/config/aliases', { method: 'POST', body: JSON.stringify({ set: aliases }) });
+        localStorage.removeItem(APELIDOS_PENDENTES_KEY);
+      }
+
+      const config = await estadoFetch('/config');
+      if (Object.keys(config.apelidos).length) {
+        aliases = { ...config.apelidos };
+        Object.assign(aliases, ALIASES_PADRAO);
+        saveAliases();
+      }
+      aplicarRegras(config.regras);
+
+      const historico = await estadoFetch('/moves');
+      const local = loadSprintMoves();
+      if (!historico.movimentos.length && local.length) {
+        // Servidor vazio mas este navegador tem histórico: sobe de novo em vez de apagar a cópia.
+        await enviarHistoricoCompleto();
+      } else {
+        const naFila = lerFila();
+        localStorage.setItem(SPRINT_STORAGE_KEY, JSON.stringify(historico.movimentos.concat(naFila)));
+      }
+      estadoMarcar(true);
+      atualizarTelasDoEstado();
+    } catch (e) {
+      estadoMarcar(false);
+      console.warn('sincronização adiada:', e.message);
+    }
+  })();
+  estadoSyncEmCurso = p;
+  p.finally(() => { if (estadoSyncEmCurso === p) estadoSyncEmCurso = null; });
+  return p;
+}
+
+// ── Apelidos e regras: edição ────────────────────────────
+async function enviarAlteracaoApelidos(alteracao) {
+  try {
+    const r = await estadoFetch('/config/aliases', { method: 'POST', body: JSON.stringify(alteracao) });
+    aliases = { ...r.apelidos };
+    Object.assign(aliases, ALIASES_PADRAO);
+    saveAliases();
+    renderAliases();
+    estadoMarcar(true);
+  } catch (e) {
+    localStorage.setItem(APELIDOS_PENDENTES_KEY, '1');
+    estadoMarcar(false);
+    console.warn('apelido salvo só neste navegador:', e.message);
+  }
+}
+
+function lerFormularioRegras() {
+  const num = (id) => Number(document.getElementById(id).value);
+  return {
+    wipLimits: WIP_LIMITS.map((_, i) => num('regra-wip-' + i)),
+    staleWarnDays: num('regra-parado-alerta'),
+    staleDangerDays: num('regra-parado-critico'),
+  };
+}
+
+async function salvarRegras() {
+  const status = document.getElementById('regras-status');
+  const say = (t, ok) => { status.textContent = t; status.style.color = ok ? '#4ade80' : '#f87171'; };
+  try {
+    const r = await estadoFetch('/config/settings', { method: 'PUT', body: JSON.stringify(lerFormularioRegras()) });
+    aplicarRegras(r.regras);
+    if (items.length) renderBoard();
+    say('Regras salvas para todo o time.', true);
+    estadoMarcar(true);
+  } catch (e) {
+    say('Não foi possível salvar: ' + e.message, false);
+  }
+}
+
+// Mantém todo mundo em dia: atualiza enquanto a aba está aberta e quando volta a ficar visível.
+setInterval(() => { if (!document.hidden) sincronizarEstado(); }, INTERVALO_SYNC_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizarEstado(); });
 // ── MODO DEMONSTRAÇÃO (F4) ───────────────────────────────
 // Ativado só com ?demo=1 na URL. Substitui o login (MSAL), o Azure DevOps e a
 // API do Claude por dados fictícios em memória, sem nenhuma chamada externa.
@@ -2253,9 +2520,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAliases
 // S1: chaves de IA guardadas por versões antigas do board são apagadas do navegador.
 try { localStorage.removeItem('anthropic_key'); } catch(e) {}
 loadAliases();
-// Always ensure Gabriel alias exists
-aliases["Gabriel"] = "gabriel.preste@coopertec.com.br";
-aliases["gabriel"] = "gabriel.preste@coopertec.com.br";
+// Os apelidos fixos sempre existem
+Object.assign(aliases, ALIASES_PADRAO);
 saveAliases();
 // Pre-load area paths if not cached
 try {
@@ -2283,12 +2549,13 @@ try {
 loadConnCfg();
 renderAliases();
 // Dispara o login do Entra ID (redireciona ao portal se ainda não logado).
-ensureAuth().catch(e => console.error('Falha no login Entra:', e));
+// Depois do login, traz do servidor o histórico, os apelidos e as regras do time (S2).
+ensureAuth().then(() => sincronizarEstado(true)).catch(e => console.error('Falha no login Entra:', e));
 </script>
 <div id="aliases-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;align-items:center;justify-content:center">
   <div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:12px;padding:24px;width:520px;max-width:92vw;max-height:80vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <span style="font-size:15px;font-weight:600;color:#f0ede8">Responsáveis</span>
+      <span style="font-size:15px;font-weight:600;color:#f0ede8">Responsáveis e regras do board</span>
       <button onclick="closeAliasesModal()" style="font-size:18px;background:none;border:none;color:#666;cursor:pointer">✕</button>
     </div>
     <div style="font-size:13px;color:#666;margin-bottom:16px;line-height:1.5">Cadastre o alias e o e-mail. Ao mencionar o nome no texto, o e-mail é preenchido automaticamente pela IA.</div>
@@ -2298,6 +2565,18 @@ ensureAuth().catch(e => console.error('Falha no login Entra:', e));
       <button onclick="addAlias()" style="padding:8px 14px;font-size:13px;border:1px solid #0078d4;border-radius:7px;background:#0a1a2a;color:#60a5fa;cursor:pointer;font-family:inherit">+ Adicionar</button>
     </div>
     <div id="alias-list"></div>
+    <div style="margin-top:22px;padding-top:18px;border-top:1px solid #2a2a2a">
+      <div style="font-size:14px;font-weight:600;color:#f0ede8;margin-bottom:6px">Regras do board</div>
+      <div style="font-size:12px;color:#666;line-height:1.5;margin-bottom:12px">Valem para todo o time. Limite de cards por coluna (0 = sem limite) e quantos dias um card pode ficar parado antes do aviso.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><label style="flex:1;min-width:88px;font-size:11px;color:#777">Backlog<input id="regra-wip-0" type="number" min="0" max="50" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label><label style="flex:1;min-width:88px;font-size:11px;color:#777">Em Andamento<input id="regra-wip-1" type="number" min="0" max="50" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label><label style="flex:1;min-width:88px;font-size:11px;color:#777">Impedido<input id="regra-wip-2" type="number" min="0" max="50" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label><label style="flex:1;min-width:88px;font-size:11px;color:#777">Impedido QA<input id="regra-wip-3" type="number" min="0" max="50" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label><label style="flex:1;min-width:88px;font-size:11px;color:#777">Concluído<input id="regra-wip-4" type="number" min="0" max="50" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <label style="flex:1;min-width:140px;font-size:11px;color:#777">Dias parado: alerta<input id="regra-parado-alerta" type="number" min="1" max="60" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label>
+        <label style="flex:1;min-width:140px;font-size:11px;color:#777">Dias parado: crítico<input id="regra-parado-critico" type="number" min="2" max="120" step="1" style="width:100%;font-size:13px;padding:7px 9px;border:1px solid #2a2a2a;border-radius:7px;background:#111;color:#e8e6e0;font-family:inherit"/></label>
+      </div>
+      <button onclick="salvarRegras()" style="padding:8px 14px;font-size:13px;border:1px solid #0078d4;border-radius:7px;background:#0a1a2a;color:#60a5fa;cursor:pointer;font-family:inherit">Salvar regras</button>
+      <span id="regras-status" role="status" style="margin-left:10px;font-size:12px"></span>
+    </div>
+    <div id="estado-status" role="status" style="margin-top:18px;font-size:11px;color:#555"></div>
   </div>
 </div>
 </body>

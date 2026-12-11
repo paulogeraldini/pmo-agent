@@ -40,8 +40,9 @@ async function dropCard(colIdx) {
 // ── RENDER BOARD ─────────────────────────────────────────
 // WIP limits por coluna (0 = sem limite)
 const WIP_LIMITS = [0, 5, 3, 2, 0];
-const STALE_WARN_DAYS = 3;
-const STALE_DANGER_DAYS = 7;
+// Valores iniciais; o servidor do time (S2) sobrescreve com as regras editáveis.
+let STALE_WARN_DAYS = 3;
+let STALE_DANGER_DAYS = 7;
 
 function getStaleInfo(itemId, colIdx) {
   if (colIdx !== 1 && colIdx !== 2) return null;

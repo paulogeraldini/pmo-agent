@@ -42,6 +42,11 @@ jobs:
       - run: npm ci
       - name: index.html da raiz confere com src/
         run: npm run build:check
+      - name: Testes da API (inclui o Table Storage, no emulador Azurite)
+        run: |
+          npx --yes -p azurite@3.38.0 azurite-table --silent --location "$RUNNER_TEMP/azurite" &
+          for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/10002) 2>/dev/null && break; sleep 1; done
+          AZURITE_TABLES=1 npm run test:api
       - run: npx playwright install --with-deps chromium
       - name: Testes de ponta a ponta (modo demonstração)
         run: npm test
@@ -86,7 +91,10 @@ jobs:
           action: upload
           app_location: dist
           skip_app_build: true
-          skip_api_build: true
+          api_location: api
+          skip_api_build: false
+      - name: Devolve ao usuário do job os arquivos que o deploy criou como administrador
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium
@@ -144,6 +152,21 @@ jobs:
             --template-file infra/main.bicep \
             --parameters swaName="${{ vars.SWA_NAME }}" customDomain="$DOMINIO" \
             -o none
+      - name: Conecta a API ao armazenamento (configuração do Static Web Apps)
+        run: |
+          RG="${{ vars.AZURE_RG }}"; SWA="${{ vars.SWA_NAME }}"
+          STORAGE=$(az deployment group show -g "$RG" -n "pmo-infra-${{ github.run_number }}" --query properties.outputs.storageAccountName.value -o tsv)
+          [ -n "$STORAGE" ] || { echo "nome do storage ausente na saída da implantação"; exit 1; }
+          CONN=$(az storage account show-connection-string -g "$RG" -n "$STORAGE" --query connectionString -o tsv)
+          echo "::add-mask::$CONN"
+          ATUAL=$(az staticwebapp appsettings list -n "$SWA" -g "$RG" --query "properties.TABLES_CONNECTION" -o tsv 2>/dev/null || true)
+          if [ "$ATUAL" = "$CONN" ]; then
+            echo "TABLES_CONNECTION já está configurada no $SWA."
+          else
+            # appsettings set só acrescenta/atualiza a chave informada; as demais configurações ficam como estão
+            az staticwebapp appsettings set -n "$SWA" -g "$RG" --setting-names "TABLES_CONNECTION=$CONN" -o none
+            echo "TABLES_CONNECTION configurada no $SWA (storage $STORAGE)."
+          fi
 
   deploy:
     name: produção
@@ -179,7 +202,10 @@ jobs:
           action: upload
           app_location: dist
           skip_app_build: true
-          skip_api_build: true
+          api_location: api
+          skip_api_build: false
+      - name: Devolve ao usuário do job os arquivos que o deploy criou como administrador
+        run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium
@@ -188,6 +214,25 @@ jobs:
         env:
           BASE_URL: ${{ steps.url.outputs.url }}
         run: sleep 20 && npx playwright test
+      - name: API do estado central responde e alcança o armazenamento
+        id: api
+        run: |
+          URL="${{ steps.url.outputs.url }}/api/health"
+          for i in $(seq 1 12); do
+            RESP=$(curl -s --max-time 20 "$URL" || true)
+            echo "tentativa $i: $RESP"
+            echo "$RESP" | grep -q '"ok":true' && exit 0
+            sleep 15
+          done
+          exit 1
+      - name: Registra falha da API (o site continua no ar, só sem dados compartilhados)
+        if: failure() && steps.api.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "${{ github.repository }}" \
+            --title "API do estado central não respondeu no commit ${GITHUB_SHA::7}" \
+            --body "O endereço /api/health não confirmou o armazenamento após publicar ${{ github.sha }}. O board segue funcionando com os dados do navegador e reenvia ao servidor quando ele voltar. Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       # ---- Volta automática à versão anterior (D6) ----
       - name: Monta a versão anterior
@@ -205,7 +250,9 @@ jobs:
           action: upload
           app_location: dist
           skip_app_build: true
-          skip_api_build: true
+          # a versão anterior pode ser de antes da API existir
+          api_location: ${{ hashFiles('api/package.json') != '' && 'api' || '' }}
+          skip_api_build: false
       - name: Registra a volta automática
         if: failure() && steps.smoke.outcome == 'failure'
         env:

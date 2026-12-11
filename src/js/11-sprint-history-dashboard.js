@@ -1,7 +1,8 @@
 // ── IMPORTAR HISTÓRICO DO AZURE DEVOPS ───────────────────
 async function importHistoryFromDevOps(forceReimport) {
   if (sprintImporting) return;
-  const alreadyDone = localStorage.getItem(SPRINT_IMPORT_KEY);
+  // S2: se qualquer pessoa do time já importou, o histórico veio do servidor e não precisa importar de novo.
+  const alreadyDone = localStorage.getItem(SPRINT_IMPORT_KEY) || loadSprintMoves().some(m => m.source === 'devops');
   if (alreadyDone && !forceReimport) return;
 
   sprintImporting = true;
@@ -133,6 +134,9 @@ async function importHistoryFromDevOps(forceReimport) {
     const pruned = deduped.filter(e => e.ts >= sixMonthsAgo);
     localStorage.setItem(SPRINT_STORAGE_KEY, JSON.stringify(pruned));
     localStorage.setItem(SPRINT_IMPORT_KEY, new Date().toISOString());
+    // S2: o histórico importado sobe para o servidor e passa a valer para o time todo.
+    try { await enviarHistoricoCompleto(); estadoMarcar(true); }
+    catch (e) { estadoMarcar(false); console.warn('histórico importado ainda não subiu; será reenviado:', e.message); }
 
     if (statusEl) {
       const breakdown = COLS.map((col, i) => {

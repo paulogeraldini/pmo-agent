@@ -2,9 +2,8 @@
 // S1: chaves de IA guardadas por versões antigas do board são apagadas do navegador.
 try { localStorage.removeItem('anthropic_key'); } catch(e) {}
 loadAliases();
-// Always ensure Gabriel alias exists
-aliases["Gabriel"] = "gabriel.preste@coopertec.com.br";
-aliases["gabriel"] = "gabriel.preste@coopertec.com.br";
+// Os apelidos fixos sempre existem
+Object.assign(aliases, ALIASES_PADRAO);
 saveAliases();
 // Pre-load area paths if not cached
 try {
@@ -32,4 +31,5 @@ try {
 loadConnCfg();
 renderAliases();
 // Dispara o login do Entra ID (redireciona ao portal se ainda não logado).
-ensureAuth().catch(e => console.error('Falha no login Entra:', e));
+// Depois do login, traz do servidor o histórico, os apelidos e as regras do time (S2).
+ensureAuth().then(() => sincronizarEstado(true)).catch(e => console.error('Falha no login Entra:', e));

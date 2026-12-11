@@ -1,4 +1,9 @@
 // ── ALIASES ──────────────────────────────────────────────
+// Apelidos que sempre existem (o board os recoloca se faltarem).
+const ALIASES_PADRAO = {
+  'Gabriel': 'gabriel.preste@coopertec.com.br',
+  'gabriel': 'gabriel.preste@coopertec.com.br'
+};
 function addAlias() {
   const name = document.getElementById('alias-name-in').value.trim();
   const email = document.getElementById('alias-email-in').value.trim();
@@ -8,8 +13,14 @@ function addAlias() {
   document.getElementById('alias-email-in').value = '';
   saveAliases();
   renderAliases();
+  enviarAlteracaoApelidos({ set: { [name]: email } });
 }
-function removeAlias(name) { delete aliases[name]; saveAliases(); renderAliases(); }
+function removeAlias(name) {
+  delete aliases[name];
+  saveAliases();
+  renderAliases();
+  enviarAlteracaoApelidos({ remove: [name] });
+}
 function saveAliases() {
   try { localStorage.setItem('devops_board_aliases', JSON.stringify(aliases)); } catch(e) {}
 }

@@ -6,8 +6,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:check": "node scripts/build.mjs --check",
-    "test": "node scripts/build.mjs && playwright test",
-    "test:ui": "node scripts/build.mjs && playwright test --ui"
+    "test": "node scripts/build.mjs && npm --prefix api test && playwright test",
+    "test:ui": "node scripts/build.mjs && playwright test --ui",
+    "postinstall": "npm --prefix api ci",
+    "test:api": "npm --prefix api test",
+    "test:e2e": "node scripts/build.mjs && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

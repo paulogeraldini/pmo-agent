@@ -20,6 +20,10 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - Nenhum segredo no navegador nem no repositório. Chaves ficam no Key Vault e são lidas pela API.
 - Texto vindo do DevOps, do Teams ou da IA nunca entra em `innerHTML` sem escape.
 - `<meta charset="UTF-8">` é sempre o primeiro elemento do `<head>`.
+- A API do estado central (S2) fica em `api/` (função gerenciada do Static Web Apps, Node, modelo clássico com `function.json`) e grava no Table Storage. Dependências da API são independentes das do site: `npm ci` na raiz já instala as duas.
+- A API não tem rota para apagar movimento e não deve ganhar uma (histórico só acrescenta; apagar exige o OK do Paulo).
+- Dado vindo do navegador é validado na API (`api/lib/validacao.js`) antes de gravar; novas rotas entram em `api/lib/rotas.js` com teste em `api/tests/`.
+- O token Entra vai no cabeçalho `X-Pmo-Token` (o Static Web Apps pode reescrever o `Authorization`).
 - A biblioteca de login (MSAL) fica com versão fixa no CDN (`alcdn.msauth.net/browser/2.35.0`) até o item S1.
 
 ## Particularidades do Azure DevOps

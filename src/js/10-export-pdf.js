@@ -246,12 +246,15 @@ function generatePDF() {
 }
 
 function clearSprintData() {
-  if (!confirm('Limpar todo o histórico de movimentações (incluindo dados importados do Azure DevOps)? Esta ação não pode ser desfeita.')) return;
+  // S2: o histórico é do time e fica no servidor. Esta ação só limpa a cópia deste navegador
+  // (que volta na próxima sincronização); apagar o histórico do time exige o OK do Paulo.
+  if (!confirm('Limpar a cópia do histórico guardada neste navegador? O histórico compartilhado do time não é apagado e volta na próxima sincronização.')) return;
   try {
     localStorage.removeItem(SPRINT_STORAGE_KEY);
     localStorage.removeItem(SPRINT_IMPORT_KEY);
   } catch(e) {}
   renderSprintDashboard();
+  sincronizarEstado(true);
 }
 
 function sprintNavPrev() { sprintOffset -= 1; renderSprintDashboard(); }
