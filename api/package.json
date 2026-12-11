@@ -1,0 +1,16 @@
+{
+  "name": "pmo-agent-api",
+  "private": true,
+  "version": "1.0.0",
+  "description": "API do PMO Agent (S2): estado central do board no Table Storage. Publicada como função gerenciada do Static Web Apps.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "@azure/data-tables": "13.3.2",
+    "jose": "5.10.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

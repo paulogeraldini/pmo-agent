@@ -10,8 +10,11 @@ function showTab(t) {
     btnBoard.classList.remove('active');
     btnSprint.classList.add('active');
     renderSprintDashboard();
-    // Importação automática na primeira vez
-    if (cfg && cfg.org) importHistoryFromDevOps(false);
+    // S2: traz o histórico mais recente do time antes de decidir se precisa importar
+    sincronizarEstado().then(() => {
+      // Importação automática só se ninguém do time importou ainda
+      if (cfg && cfg.org) importHistoryFromDevOps(false);
+    });
   } else {
     board.style.display = 'flex';
     sprint.style.display = 'none';
@@ -48,7 +51,7 @@ function recordMove(item, fromCol, toCol) {
     const todayKey = new Date().toDateString();
     const dup = log.find(e => e.id === item.id && e.toCol === toCol && e.fromCol === fromCol && new Date(e.ts).toDateString() === todayKey);
     if (dup) return;
-    log.push({
+    const entry = {
       ts: now,
       id: item.id,
       title: item.title,
@@ -58,9 +61,12 @@ function recordMove(item, fromCol, toCol) {
       areaShort: item.areaShort || '',
       assignedTo: item.assignedTo || '',
       source: 'manual'
-    });
+    };
+    log.push(entry);
     const sixMonthsAgo = now - 180 * 24 * 60 * 60 * 1000;
     localStorage.setItem(SPRINT_STORAGE_KEY, JSON.stringify(log.filter(e => e.ts >= sixMonthsAgo)));
+    // S2: o movimento também vai para o histórico compartilhado do time.
+    enfileirarMovimentos([entry]);
   } catch(e) { console.warn('sprint record error:', e); }
 }
 
