@@ -61,7 +61,8 @@ if [ -z "$INTAKE_KEY" ] || [ "$INTAKE_KEY" = "null" ] || [ "$INTAKE_KEY" = "None
 else
   ok "chave INTAKE_KEY já existe no $SWA_NAME; reaproveitada"
 fi
-ok "assinatura: $SUB_NAME | resource group: $RG"
+CONTA="$(az account show --query user.name -o tsv)"
+ok "conta do az login: $CONTA | assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
 passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
@@ -96,26 +97,34 @@ ok "conexão do SharePoint autorizada"
 # ---------------------------------------------------------------------------
 passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"
 PROJECT_ENC="$(jq -rn --arg v "$DEVOPS_PROJECT" '$v|@uri')"
-PROJECT_ID="$(az rest --resource "$DEVOPS_RESOURCE" \
-  --url "https://dev.azure.com/${DEVOPS_ORG}/_apis/projects/${PROJECT_ENC}?api-version=7.1" \
-  --query id -o tsv)" || falha "sem acesso ao projeto ${DEVOPS_PROJECT} no DevOps"
-jq -n --arg oid "$PRINCIPAL_ID" --arg pid "$PROJECT_ID" --arg nivel "$ACESSO_DEVOPS" '{
-  accessLevel: { accountLicenseType: $nivel },
-  user: { origin: "aad", originId: $oid, subjectKind: "servicePrincipal" },
-  projectEntitlements: [ { group: { groupType: "projectContributor" }, projectRef: { id: $pid } } ]
-}' > "$WORKDIR/entitlement.json"
-RESP="$(az rest --resource "$DEVOPS_RESOURCE" --method post \
-  --url "https://vsaex.dev.azure.com/${DEVOPS_ORG}/_apis/userentitlements?api-version=7.1" \
-  --headers "Content-Type=application/json" --body "@$WORKDIR/entitlement.json" -o json 2>"$WORKDIR/erro-devops.txt" || true)"
-if echo "$RESP" | jq -e '.isSuccess == true or (.operationResult.isSuccess == true)' >/dev/null 2>&1; then
+ADICIONOU=0
+if PROJECT_ID="$(az rest --resource "$DEVOPS_RESOURCE" \
+     --url "https://dev.azure.com/${DEVOPS_ORG}/_apis/projects/${PROJECT_ENC}?api-version=7.1" \
+     --query id -o tsv 2>"$WORKDIR/erro-devops.txt")" && [ -n "$PROJECT_ID" ]; then
+  jq -n --arg oid "$PRINCIPAL_ID" --arg pid "$PROJECT_ID" --arg nivel "$ACESSO_DEVOPS" '{
+    accessLevel: { accountLicenseType: $nivel },
+    user: { origin: "aad", originId: $oid, subjectKind: "servicePrincipal" },
+    projectEntitlements: [ { group: { groupType: "projectContributor" }, projectRef: { id: $pid } } ]
+  }' > "$WORKDIR/entitlement.json"
+  RESP="$(az rest --resource "$DEVOPS_RESOURCE" --method post \
+    --url "https://vsaex.dev.azure.com/${DEVOPS_ORG}/_apis/userentitlements?api-version=7.1" \
+    --headers "Content-Type=application/json" --body "@$WORKDIR/entitlement.json" -o json 2>"$WORKDIR/erro-devops.txt" || true)"
+  if echo "$RESP" | jq -e '.isSuccess == true or (.operationResult.isSuccess == true)' >/dev/null 2>&1; then ADICIONOU=1; fi
+fi
+if [ "$ADICIONOU" = 1 ]; then
   ok "Logic App adicionada ao projeto como Contributor (acesso $ACESSO_DEVOPS)"
 else
-  aviso "não consegui adicionar a Logic App ao DevOps sozinho (pode já estar adicionada)."
-  echo "    Se os cards não forem criados, faça uma vez, no navegador:"
+  aviso "não consegui adicionar a Logic App ao DevOps pelo script (conta do az: $CONTA)."
+  if [ -s "$WORKDIR/erro-devops.txt" ]; then
+    echo "    Mensagem do Azure DevOps:"
+    echo "    $(head -c 600 "$WORKDIR/erro-devops.txt" | tr '\n' ' ')"
+  fi
+  echo "    Se a mensagem fala de login, MFA ou 'interaction required', rode e tente de novo:"
+  echo "      az login --scope ${DEVOPS_RESOURCE}/.default"
+  echo "    Ou faça uma vez, no navegador (o script segue para o teste):"
   echo "      1. https://dev.azure.com/${DEVOPS_ORG}/_settings/users  ->  Add users"
   echo "      2. Em 'Users or service principals', procure por: ${LA_NAME}"
   echo "      3. Nível de acesso: Stakeholder  |  Projeto: ${DEVOPS_PROJECT}  |  Grupo: Contributors"
-  [ -s "$WORKDIR/erro-devops.txt" ] && echo "    (detalhe técnico: $(head -c 300 "$WORKDIR/erro-devops.txt" | tr '\n' ' '))"
 fi
 
 # ---------------------------------------------------------------------------
