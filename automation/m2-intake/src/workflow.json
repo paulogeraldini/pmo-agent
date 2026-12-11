@@ -64,7 +64,7 @@
         ]
       },
       "inputs": {
-        "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
+        "from": "@body('Arquivos')",
         "where": "@and(equals(item()?['IsFolder'], false), endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
       }
     },
