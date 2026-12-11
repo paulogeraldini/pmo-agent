@@ -1,5 +1,5 @@
 // M2 - Varredura do Teams cria cards no Backlog
-// Recursos: conexão do OneDrive for Business (pasta onde o Claude deposita os arquivos)
+// Recursos: conexão do SharePoint Online (pasta do site da equipe onde o Claude deposita os arquivos)
 // + Logic App la-pmo-intake (plano Consumption, com identidade gerenciada para criar o card no Azure DevOps).
 
 @description('Região dos recursos. Padrão: a do resource group.')
@@ -15,14 +15,17 @@ param intakeKey string
 param devopsOrg string = 'cooperpix'
 param devopsProject string = 'Dados e Business Intelligence'
 
-@description('Pasta do OneDrive do Paulo onde o Claude grava um JSON por varredura (caminho a partir da raiz da biblioteca).')
-param pastaIntake string = '/Documentos/02. materiais/dados/Board DevOps/PMO/intake'
+@description('Site do SharePoint da equipe de Dados e BI.')
+param siteSharePoint string = 'https://coopercard1.sharepoint.com/sites/CooperTec-DadoseBI'
+
+@description('Pasta do site onde o Claude grava um JSON por varredura, no formato de identificador do conector (barras duplamente codificadas).')
+param pastaIntakeId string = '%252fShared Documents%252fPMO%252fintake'
 
 @description('Só arquivos criados nesta janela são lidos a cada rodada; a API ignora o que já virou card.')
 param janelaMinutos int = 180
 
 param logicAppName string = 'la-pmo-intake'
-param connectionName string = 'onedrive-pmo-intake'
+param connectionName string = 'sharepoint-pmo-intake'
 
 var tags = {
   sistema: 'pmo-agent'
@@ -30,14 +33,14 @@ var tags = {
   gerenciadoPor: 'automation/m2-intake'
 }
 
-resource onedrive 'Microsoft.Web/connections@2016-06-01' = {
+resource sharepoint 'Microsoft.Web/connections@2016-06-01' = {
   name: connectionName
   location: location
   tags: tags
   properties: {
-    displayName: 'OneDrive - entrada da varredura do Teams (PMO)'
+    displayName: 'SharePoint - entrada da varredura do Teams (PMO)'
     api: {
-      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'onedriveforbusiness')
+      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'sharepointonline')
     }
   }
 }
@@ -53,10 +56,10 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
     parameters: {
       '$connections': {
         value: {
-          onedrive: {
-            connectionId: onedrive.id
-            connectionName: onedrive.name
-            id: onedrive.properties.api.id
+          sharepointonline: {
+            connectionId: sharepoint.id
+            connectionName: sharepoint.name
+            id: sharepoint.properties.api.id
           }
         }
       }
@@ -64,7 +67,8 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
       intakeKey: { value: intakeKey }
       devopsOrg: { value: devopsOrg }
       devopsProject: { value: devopsProject }
-      pastaIntake: { value: pastaIntake }
+      siteSharePoint: { value: siteSharePoint }
+      pastaIntakeId: { value: pastaIntakeId }
       janelaMinutos: { value: janelaMinutos }
     }
   }
@@ -72,4 +76,4 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
 
 output logicAppId string = logicApp.id
 output principalId string = logicApp.identity.principalId
-output connectionId string = onedrive.id
+output connectionId string = sharepoint.id

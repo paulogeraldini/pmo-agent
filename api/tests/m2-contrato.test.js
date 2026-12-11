@@ -67,3 +67,11 @@ test('a chave da Logic App é parâmetro seguro (não vai em texto no arquivo)',
   assert.equal(def.parameters.intakeKey.type, 'SecureString');
   assert.doesNotMatch(ler('src', 'workflow.json'), /[0-9a-f]{48,}/);
 });
+
+test('a Logic App lê o site SharePoint da equipe (não o OneDrive pessoal)', () => {
+  const wf = ler('src', 'workflow.json');
+  assert.ok(wf.includes("['sharepointonline']"));
+  assert.doesNotMatch(wf, /onedrive/i);
+  assert.match(ler('src', 'main.bicep'), /sites\/CooperTec-DadoseBI/);
+  assert.match(ler('prompt-tarefa-agendada.md'), /CooperTec-DadoseBI/);
+});

@@ -18,12 +18,15 @@
     "devopsProject": {
       "type": "String"
     },
-    "pastaIntake": {
-      "type": "String"
-    },
     "janelaMinutos": {
       "type": "Int",
       "defaultValue": 180
+    },
+    "siteSharePoint": {
+      "type": "String"
+    },
+    "pastaIntakeId": {
+      "type": "String"
     }
   },
   "triggers": {
@@ -36,7 +39,7 @@
     }
   },
   "actions": {
-    "Pasta": {
+    "Arquivos": {
       "type": "ApiConnection",
       "runAfter": {
         "Variavel_falhas": [
@@ -46,32 +49,11 @@
       "inputs": {
         "host": {
           "connection": {
-            "name": "@parameters('$connections')['onedrive']['connectionId']"
+            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
           }
         },
         "method": "get",
-        "path": "/datasets/default/GetFileByPath",
-        "queries": {
-          "path": "@parameters('pastaIntake')",
-          "inferContentType": true
-        }
-      }
-    },
-    "Arquivos": {
-      "type": "ApiConnection",
-      "runAfter": {
-        "Pasta": [
-          "Succeeded"
-        ]
-      },
-      "inputs": {
-        "host": {
-          "connection": {
-            "name": "@parameters('$connections')['onedrive']['connectionId']"
-          }
-        },
-        "method": "get",
-        "path": "/datasets/default/foldersV2/@{encodeURIComponent(encodeURIComponent(body('Pasta')?['Id']))}"
+        "path": "/datasets/@{encodeURIComponent(encodeURIComponent(parameters('siteSharePoint')))}/folders/@{encodeURIComponent(parameters('pastaIntakeId'))}"
       }
     },
     "Arquivos_recentes": {
@@ -83,7 +65,7 @@
       },
       "inputs": {
         "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
-        "where": "@and(endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
+        "where": "@and(equals(item()?['IsFolder'], false), endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
       }
     },
     "Para_cada_arquivo": {
@@ -106,11 +88,11 @@
           "inputs": {
             "host": {
               "connection": {
-                "name": "@parameters('$connections')['onedrive']['connectionId']"
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
               }
             },
             "method": "get",
-            "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(items('Para_cada_arquivo')?['Id']))}/content",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(parameters('siteSharePoint')))}/files/@{encodeURIComponent(items('Para_cada_arquivo')?['Id'])}/content",
             "queries": {
               "inferContentType": true
             }

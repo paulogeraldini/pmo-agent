@@ -7,8 +7,8 @@
 #
 # O que o script faz, nesta ordem:
 #   1. Cria (ou reaproveita) a chave INTAKE_KEY no Static Web Apps, que a API usa para aceitar só a Logic App
-#   2. Cria a conexão do OneDrive e a Logic App la-pmo-intake no RG-BI-CooperTec
-#   3. Pede UMA autorização manual da conexão do OneDrive no portal (o script espera)
+#   2. Cria a conexão do SharePoint e a Logic App la-pmo-intake no RG-BI-CooperTec
+#   3. Pede UMA autorização manual da conexão do SharePoint no portal (o script espera)
 #   4. Dá à Logic App acesso ao projeto Dados e Business Intelligence no Azure DevOps
 #   5. Roda a Logic App uma vez e mostra o resultado de cada passo
 #
@@ -21,10 +21,11 @@ SWA_NAME="${SWA_NAME:-swa-pmo-dados}"
 API_BASE="${API_BASE:-https://pmodados.coopertec.com.br/}"
 DEVOPS_ORG="cooperpix"
 DEVOPS_PROJECT="Dados e Business Intelligence"
-PASTA_INTAKE="${PASTA_INTAKE:-/Documentos/02. materiais/dados/Board DevOps/PMO/intake}"
+SITE_SHAREPOINT="${SITE_SHAREPOINT:-https://coopercard1.sharepoint.com/sites/CooperTec-DadoseBI}"
+PASTA_INTAKE_ID="${PASTA_INTAKE_ID:-%252fShared Documents%252fPMO%252fintake}"
 ACESSO_DEVOPS="${ACESSO_DEVOPS:-stakeholder}"   # nível de acesso da Logic App no DevOps (stakeholder não gera licença)
 LA_NAME="la-pmo-intake"
-CONN_NAME="onedrive-pmo-intake"
+CONN_NAME="sharepoint-pmo-intake"
 TRIGGER_NAME="Recorrencia"
 DEVOPS_RESOURCE="499b84ac-1321-427f-aa17-267ca6975798"
 
@@ -57,12 +58,15 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
     "devopsProject": {
       "type": "String"
     },
-    "pastaIntake": {
-      "type": "String"
-    },
     "janelaMinutos": {
       "type": "Int",
       "defaultValue": 180
+    },
+    "siteSharePoint": {
+      "type": "String"
+    },
+    "pastaIntakeId": {
+      "type": "String"
     }
   },
   "triggers": {
@@ -75,7 +79,7 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
     }
   },
   "actions": {
-    "Pasta": {
+    "Arquivos": {
       "type": "ApiConnection",
       "runAfter": {
         "Variavel_falhas": [
@@ -85,32 +89,11 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
       "inputs": {
         "host": {
           "connection": {
-            "name": "@parameters('$connections')['onedrive']['connectionId']"
+            "name": "@parameters('$connections')['sharepointonline']['connectionId']"
           }
         },
         "method": "get",
-        "path": "/datasets/default/GetFileByPath",
-        "queries": {
-          "path": "@parameters('pastaIntake')",
-          "inferContentType": true
-        }
-      }
-    },
-    "Arquivos": {
-      "type": "ApiConnection",
-      "runAfter": {
-        "Pasta": [
-          "Succeeded"
-        ]
-      },
-      "inputs": {
-        "host": {
-          "connection": {
-            "name": "@parameters('$connections')['onedrive']['connectionId']"
-          }
-        },
-        "method": "get",
-        "path": "/datasets/default/foldersV2/@{encodeURIComponent(encodeURIComponent(body('Pasta')?['Id']))}"
+        "path": "/datasets/@{encodeURIComponent(encodeURIComponent(parameters('siteSharePoint')))}/folders/@{encodeURIComponent(parameters('pastaIntakeId'))}"
       }
     },
     "Arquivos_recentes": {
@@ -122,7 +105,7 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
       },
       "inputs": {
         "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
-        "where": "@and(endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
+        "where": "@and(equals(item()?['IsFolder'], false), endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
       }
     },
     "Para_cada_arquivo": {
@@ -145,11 +128,11 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
           "inputs": {
             "host": {
               "connection": {
-                "name": "@parameters('$connections')['onedrive']['connectionId']"
+                "name": "@parameters('$connections')['sharepointonline']['connectionId']"
               }
             },
             "method": "get",
-            "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(items('Para_cada_arquivo')?['Id']))}/content",
+            "path": "/datasets/@{encodeURIComponent(encodeURIComponent(parameters('siteSharePoint')))}/files/@{encodeURIComponent(items('Para_cada_arquivo')?['Id'])}/content",
             "queries": {
               "inferContentType": true
             }
@@ -535,7 +518,7 @@ __WORKFLOW__
 
 cat > "$WORKDIR/main.bicep" <<'__BICEP__'
 // M2 - Varredura do Teams cria cards no Backlog
-// Recursos: conexão do OneDrive for Business (pasta onde o Claude deposita os arquivos)
+// Recursos: conexão do SharePoint Online (pasta do site da equipe onde o Claude deposita os arquivos)
 // + Logic App la-pmo-intake (plano Consumption, com identidade gerenciada para criar o card no Azure DevOps).
 
 @description('Região dos recursos. Padrão: a do resource group.')
@@ -551,14 +534,17 @@ param intakeKey string
 param devopsOrg string = 'cooperpix'
 param devopsProject string = 'Dados e Business Intelligence'
 
-@description('Pasta do OneDrive do Paulo onde o Claude grava um JSON por varredura (caminho a partir da raiz da biblioteca).')
-param pastaIntake string = '/Documentos/02. materiais/dados/Board DevOps/PMO/intake'
+@description('Site do SharePoint da equipe de Dados e BI.')
+param siteSharePoint string = 'https://coopercard1.sharepoint.com/sites/CooperTec-DadoseBI'
+
+@description('Pasta do site onde o Claude grava um JSON por varredura, no formato de identificador do conector (barras duplamente codificadas).')
+param pastaIntakeId string = '%252fShared Documents%252fPMO%252fintake'
 
 @description('Só arquivos criados nesta janela são lidos a cada rodada; a API ignora o que já virou card.')
 param janelaMinutos int = 180
 
 param logicAppName string = 'la-pmo-intake'
-param connectionName string = 'onedrive-pmo-intake'
+param connectionName string = 'sharepoint-pmo-intake'
 
 var tags = {
   sistema: 'pmo-agent'
@@ -566,14 +552,14 @@ var tags = {
   gerenciadoPor: 'automation/m2-intake'
 }
 
-resource onedrive 'Microsoft.Web/connections@2016-06-01' = {
+resource sharepoint 'Microsoft.Web/connections@2016-06-01' = {
   name: connectionName
   location: location
   tags: tags
   properties: {
-    displayName: 'OneDrive - entrada da varredura do Teams (PMO)'
+    displayName: 'SharePoint - entrada da varredura do Teams (PMO)'
     api: {
-      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'onedriveforbusiness')
+      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'sharepointonline')
     }
   }
 }
@@ -589,10 +575,10 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
     parameters: {
       '$connections': {
         value: {
-          onedrive: {
-            connectionId: onedrive.id
-            connectionName: onedrive.name
-            id: onedrive.properties.api.id
+          sharepointonline: {
+            connectionId: sharepoint.id
+            connectionName: sharepoint.name
+            id: sharepoint.properties.api.id
           }
         }
       }
@@ -600,7 +586,8 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
       intakeKey: { value: intakeKey }
       devopsOrg: { value: devopsOrg }
       devopsProject: { value: devopsProject }
-      pastaIntake: { value: pastaIntake }
+      siteSharePoint: { value: siteSharePoint }
+      pastaIntakeId: { value: pastaIntakeId }
       janelaMinutos: { value: janelaMinutos }
     }
   }
@@ -608,7 +595,7 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
 
 output logicAppId string = logicApp.id
 output principalId string = logicApp.identity.principalId
-output connectionId string = onedrive.id
+output connectionId string = sharepoint.id
 __BICEP__
 
 # ---------------------------------------------------------------------------
@@ -629,14 +616,14 @@ fi
 ok "assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
-passo "2/5 Criando a conexão do OneDrive e a Logic App $LA_NAME"
+passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
 SAIDA="$(az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m2-intake-$(date +%Y%m%d%H%M%S)" \
   --template-file "$WORKDIR/main.bicep" \
   --parameters intakeKey="$INTAKE_KEY" apiBase="$API_BASE" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
-               pastaIntake="$PASTA_INTAKE" logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
+               siteSharePoint="$SITE_SHAREPOINT" pastaIntakeId="$PASTA_INTAKE_ID" logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
   --query properties.outputs -o json)"
 LA_ID="$(echo "$SAIDA" | jq -r .logicAppId.value)"
 PRINCIPAL_ID="$(echo "$SAIDA" | jq -r .principalId.value)"
@@ -644,10 +631,10 @@ CONN_ID="$(echo "$SAIDA" | jq -r .connectionId.value)"
 ok "Logic App criada (identidade $PRINCIPAL_ID)"
 
 # ---------------------------------------------------------------------------
-passo "3/5 Autorizando a conexão do OneDrive (único passo manual)"
+passo "3/5 Autorizando a conexão do SharePoint (único passo manual)"
 status_conexao() { az resource show --ids "$CONN_ID" --query "properties.overallStatus" -o tsv 2>/dev/null || echo "Desconhecido"; }
 if [ "$(status_conexao)" != "Connected" ]; then
-  echo "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (a dona da pasta) e depois em 'Salvar':"
+  echo "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI) e depois em 'Salvar':"
   echo
   echo "    https://portal.azure.com/#@${TENANT_ID}/resource${CONN_ID}/edit"
   echo
@@ -656,7 +643,7 @@ if [ "$(status_conexao)" != "Connected" ]; then
     [ "$(status_conexao)" = "Connected" ] || echo "    Ainda não aparece como conectada. Confira se clicou em Salvar."
   done
 fi
-ok "conexão do OneDrive autorizada"
+ok "conexão do SharePoint autorizada"
 
 # ---------------------------------------------------------------------------
 passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"

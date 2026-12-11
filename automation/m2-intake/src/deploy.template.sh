@@ -7,8 +7,8 @@
 #
 # O que o script faz, nesta ordem:
 #   1. Cria (ou reaproveita) a chave INTAKE_KEY no Static Web Apps, que a API usa para aceitar só a Logic App
-#   2. Cria a conexão do OneDrive e a Logic App la-pmo-intake no RG-BI-CooperTec
-#   3. Pede UMA autorização manual da conexão do OneDrive no portal (o script espera)
+#   2. Cria a conexão do SharePoint e a Logic App la-pmo-intake no RG-BI-CooperTec
+#   3. Pede UMA autorização manual da conexão do SharePoint no portal (o script espera)
 #   4. Dá à Logic App acesso ao projeto Dados e Business Intelligence no Azure DevOps
 #   5. Roda a Logic App uma vez e mostra o resultado de cada passo
 #
@@ -21,10 +21,11 @@ SWA_NAME="${SWA_NAME:-swa-pmo-dados}"
 API_BASE="${API_BASE:-https://pmodados.coopertec.com.br/}"
 DEVOPS_ORG="cooperpix"
 DEVOPS_PROJECT="Dados e Business Intelligence"
-PASTA_INTAKE="${PASTA_INTAKE:-/Documentos/02. materiais/dados/Board DevOps/PMO/intake}"
+SITE_SHAREPOINT="${SITE_SHAREPOINT:-https://coopercard1.sharepoint.com/sites/CooperTec-DadoseBI}"
+PASTA_INTAKE_ID="${PASTA_INTAKE_ID:-%252fShared Documents%252fPMO%252fintake}"
 ACESSO_DEVOPS="${ACESSO_DEVOPS:-stakeholder}"   # nível de acesso da Logic App no DevOps (stakeholder não gera licença)
 LA_NAME="la-pmo-intake"
-CONN_NAME="onedrive-pmo-intake"
+CONN_NAME="sharepoint-pmo-intake"
 TRIGGER_NAME="Recorrencia"
 DEVOPS_RESOURCE="499b84ac-1321-427f-aa17-267ca6975798"
 
@@ -62,14 +63,14 @@ fi
 ok "assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
-passo "2/5 Criando a conexão do OneDrive e a Logic App $LA_NAME"
+passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
 SAIDA="$(az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m2-intake-$(date +%Y%m%d%H%M%S)" \
   --template-file "$WORKDIR/main.bicep" \
   --parameters intakeKey="$INTAKE_KEY" apiBase="$API_BASE" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
-               pastaIntake="$PASTA_INTAKE" logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
+               siteSharePoint="$SITE_SHAREPOINT" pastaIntakeId="$PASTA_INTAKE_ID" logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
   --query properties.outputs -o json)"
 LA_ID="$(echo "$SAIDA" | jq -r .logicAppId.value)"
 PRINCIPAL_ID="$(echo "$SAIDA" | jq -r .principalId.value)"
@@ -77,10 +78,10 @@ CONN_ID="$(echo "$SAIDA" | jq -r .connectionId.value)"
 ok "Logic App criada (identidade $PRINCIPAL_ID)"
 
 # ---------------------------------------------------------------------------
-passo "3/5 Autorizando a conexão do OneDrive (único passo manual)"
+passo "3/5 Autorizando a conexão do SharePoint (único passo manual)"
 status_conexao() { az resource show --ids "$CONN_ID" --query "properties.overallStatus" -o tsv 2>/dev/null || echo "Desconhecido"; }
 if [ "$(status_conexao)" != "Connected" ]; then
-  echo "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (a dona da pasta) e depois em 'Salvar':"
+  echo "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI) e depois em 'Salvar':"
   echo
   echo "    https://portal.azure.com/#@${TENANT_ID}/resource${CONN_ID}/edit"
   echo
@@ -89,7 +90,7 @@ if [ "$(status_conexao)" != "Connected" ]; then
     [ "$(status_conexao)" = "Connected" ] || echo "    Ainda não aparece como conectada. Confira se clicou em Salvar."
   done
 fi
-ok "conexão do OneDrive autorizada"
+ok "conexão do SharePoint autorizada"
 
 # ---------------------------------------------------------------------------
 passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"

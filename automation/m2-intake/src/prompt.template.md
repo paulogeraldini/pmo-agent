@@ -11,11 +11,17 @@ Você é o Claude fazendo a varredura do Teams do Paulo (Gerente de Dados da Coo
 Registre somente ação para a área de Dados: pedido novo, prazo combinado, bloqueio ou validação pedida a Dados, incidente de dados ainda sem card. Ignore conversa social, agradecimento, combinação de horário, link solto, notícia e o que já foi respondido ou entregue na própria conversa.
 
 ## Como varrer
-1. Descubra o início da janela: leia o arquivo mais recente da pasta PMO/intake (OneDrive do Paulo, Documentos/02. materiais/dados/Board DevOps/PMO/intake); o início é o campo janela.ate dele. Se a pasta estiver vazia, use as últimas 12 horas. O fim da janela é o momento atual.
+1. Descubra o início da janela: leia o arquivo mais recente da pasta de entrada (veja "Onde gravar" abaixo); o início é o campo janela.ate dele. Se a pasta estiver vazia, use as últimas 12 horas. O fim da janela é o momento atual.
 2. Percorra as conversas da lista "Fontes" abaixo, só as mensagens dentro da janela. Para mensagem que cite um card existente (ex.: #1234), use tipo "comentario" com cardId; senão, tipo "nova".
 3. Para cada demanda, preencha os campos do contrato abaixo. Prioridade: 1 incidente em produção ou prazo vencendo hoje; 2 prazo na semana; 3 normal; 4 baixa. Responsável sugerido: só e-mail @coopertec.com.br, e só quando a conversa deixar claro quem assume.
-4. Grave um único arquivo `intake-AAAAMMDD-HHMM.json` (horário de Brasília) na pasta PMO/intake, mesmo que não haja demanda (lista vazia: assim a próxima janela começa do ponto certo).
+4. Grave um único arquivo `intake-AAAAMMDD-HHMM.json` (horário de Brasília) na pasta de entrada, mesmo que não haja demanda (lista vazia: assim a próxima janela começa do ponto certo).
 5. Termine com um resumo curto (quantas demandas, de quais áreas, o que ficou em dúvida). Dúvida de relevância: não registre e cite no resumo.
+
+## Onde gravar
+Site do SharePoint da equipe "CooperTec-DadoseBI", biblioteca Shared Documents, pasta `PMO/intake`.
+- driveId: `b!j6elHwh6-ESDa_o9HIdn0y0WyRSG6ABCshavxInvZgsK5yQW_JSPQbeSlAeWvLZC`
+- id da pasta intake: `016QG7JCEK4TK5MCR5ABHJOZF2RYCRUAVK` (para listar, leia `file:///<driveId>/<id da pasta>`; para gravar, use sharepoint_upload_file com esse driveId e essa pasta)
+- Grave só nessa pasta, e nada além do arquivo da rodada.
 
 ## Contrato do arquivo
 ```json
