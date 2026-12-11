@@ -1,0 +1,111 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "titulo",
+      "content": {
+        "json": "## Saúde do PMO Agent\nA API do board (estado central) e os erros da interface, nas últimas 24 horas. Os alertas de erro, lentidão e falha de Logic App chegam no grupo **Gerência Dados e BI**."
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests | summarize Chamadas=count(), Falhas=countif(toint(resultCode) >= 500), ['p95 (ms)']=round(percentile(duration, 95), 0) | extend ['Falhas (%)']=round(100.0 * Falhas / iif(Chamadas == 0, 1, Chamadas), 1) | project Chamadas, Falhas, ['Falhas (%)'], ['p95 (ms)']",
+        "size": 1,
+        "title": "Resumo das últimas 24 horas",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "crossComponentResources": [
+          "@@AI_ID@@"
+        ],
+        "visualization": "table"
+      },
+      "name": "resumo"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests | summarize Chamadas=count(), Falhas=countif(toint(resultCode) >= 500) by bin(timestamp, 1h) | order by timestamp asc",
+        "size": 0,
+        "title": "Chamadas e falhas da API por hora",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "crossComponentResources": [
+          "@@AI_ID@@"
+        ],
+        "visualization": "timechart"
+      },
+      "name": "serie"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests | summarize Chamadas=count(), Falhas=countif(toint(resultCode) >= 500), ['p95 (ms)']=round(percentile(duration, 95), 0) by Rota=name | order by Chamadas desc",
+        "size": 1,
+        "title": "Rotas da API: volume e lentidão",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "crossComponentResources": [
+          "@@AI_ID@@"
+        ],
+        "visualization": "table"
+      },
+      "name": "rotas"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where severityLevel >= 3 and message has 'interface-erro' | summarize Erros=count() by bin(timestamp, 1h) | order by timestamp asc",
+        "size": 0,
+        "title": "Erros da interface (navegador) por hora",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "crossComponentResources": [
+          "@@AI_ID@@"
+        ],
+        "visualization": "timechart"
+      },
+      "name": "interface"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "union (requests | where toint(resultCode) >= 500 | project Quando=timestamp, Tipo='API', Detalhe=strcat(name, ' → ', resultCode)), (traces | where severityLevel >= 3 | project Quando=timestamp, Tipo='Registro', Detalhe=substring(message, 0, 240)) | order by Quando desc | take 30",
+        "size": 1,
+        "title": "Últimos erros",
+        "timeContext": {
+          "durationMs": 86400000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "crossComponentResources": [
+          "@@AI_ID@@"
+        ],
+        "visualization": "table"
+      },
+      "name": "recentes"
+    }
+  ],
+  "fallbackResourceIds": [
+    "@@AI_ID@@"
+  ],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

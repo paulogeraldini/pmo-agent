@@ -38,7 +38,8 @@ function lerCorpo(req) {
 
 function adaptar(rota) {
   return async function (context, req) {
-    const log = (o) => context.log(JSON.stringify(o));
+    // nivel 'erro' vai para o log de erro: é o que o Application Insights marca como gravidade 3 e os alertas observam
+    const log = (o) => (o && o.nivel === 'erro' ? context.log.error : context.log)(JSON.stringify(o));
     const r = await obterApp(log).tratar({
       method: req.method,
       rota,
