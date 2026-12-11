@@ -12,10 +12,10 @@
 #
 # O que o script faz, nesta ordem:
 #   1. Cria (ou reaproveita) a chave INTAKE_KEY no Static Web Apps, que a API usa para aceitar só a Logic App
-#   2. Cria a conexão do SharePoint e a Logic App la-pmo-intake no RG-BI-CooperTec
-#   3. Pede UMA autorização manual da conexão do SharePoint no portal (o script espera)
-#   4. Dá à Logic App acesso ao projeto Dados e Business Intelligence no Azure DevOps
-#   5. Roda a Logic App uma vez e mostra o resultado de cada passo
+#   2. Cria as conexões do SharePoint e do Azure DevOps e a Logic App la-pmo-intake no RG-BI-CooperTec
+#   3. Pede a autorização manual de cada conexão no portal, só das que ainda não estão autorizadas (o script espera)
+#   4. Roda a Logic App uma vez e mostra o resultado de cada passo
+# Os cards são criados em nome da conta que autorizar a conexão do Azure DevOps.
 #
 # Pode ser rodado de novo sem problema. Arquivo gerado por automation/m2-intake/build.sh: edite src/.
 # ---------------------------------------------------------------------------
@@ -30,11 +30,10 @@ $DEVOPS_ORG      = 'cooperpix'
 $DEVOPS_PROJECT  = 'Dados e Business Intelligence'
 $SITE_SHAREPOINT = Valor 'SITE_SHAREPOINT' 'https://coopercard1.sharepoint.com/sites/CooperTec-DadoseBI'
 $PASTA_INTAKE_ID = Valor 'PASTA_INTAKE_ID' '%252fShared Documents%252fPMO%252fintake'
-$ACESSO_DEVOPS   = Valor 'ACESSO_DEVOPS' 'stakeholder'   # stakeholder não gera licença paga
 $LA_NAME         = 'la-pmo-intake'
 $CONN_NAME       = 'sharepoint-pmo-intake'
+$DEVOPS_CONN     = 'devops-pmo-intake'
 $TRIGGER_NAME    = 'Recorrencia'
-$DEVOPS_RESOURCE = '499b84ac-1321-427f-aa17-267ca6975798'
 
 function Passo($t)  { Write-Host ""; Write-Host "==> $t" -ForegroundColor Blue }
 function Ok($t)     { Write-Host "    ok: $t" -ForegroundColor Green }
@@ -219,18 +218,26 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                       "runAfter": {},
                       "actions": {
                         "Criar_card": {
-                          "type": "Http",
+                          "type": "ApiConnection",
                           "runAfter": {},
                           "inputs": {
-                            "method": "POST",
-                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                            "headers": {
-                              "Content-Type": "application/json-patch+json"
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                              }
                             },
-                            "body": "@items('Para_cada_item')?['patch']",
-                            "authentication": {
-                              "type": "ManagedServiceIdentity",
-                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            "method": "post",
+                            "path": "/httprequest",
+                            "queries": {
+                              "account": "@parameters('devopsOrg')"
+                            },
+                            "body": {
+                              "Method": "POST",
+                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                              "Headers": {
+                                "Content-Type": "application/json-patch+json"
+                              },
+                              "Body": "@{string(items('Para_cada_item')?['patch'])}"
                             }
                           }
                         }
@@ -246,18 +253,26 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                       },
                       "actions": {
                         "Criar_card_sem_area": {
-                          "type": "Http",
+                          "type": "ApiConnection",
                           "runAfter": {},
                           "inputs": {
-                            "method": "POST",
-                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                            "headers": {
-                              "Content-Type": "application/json-patch+json"
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                              }
                             },
-                            "body": "@items('Para_cada_item')?['patchSemArea']",
-                            "authentication": {
-                              "type": "ManagedServiceIdentity",
-                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            "method": "post",
+                            "path": "/httprequest",
+                            "queries": {
+                              "account": "@parameters('devopsOrg')"
+                            },
+                            "body": {
+                              "Method": "POST",
+                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                              "Headers": {
+                                "Content-Type": "application/json-patch+json"
+                              },
+                              "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
                             }
                           }
                         }
@@ -301,20 +316,26 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                   "case": "comentario",
                   "actions": {
                     "Comentar_no_card": {
-                      "type": "Http",
+                      "type": "ApiConnection",
                       "runAfter": {},
                       "inputs": {
-                        "method": "POST",
-                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                        "headers": {
-                          "Content-Type": "application/json"
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/httprequest",
+                        "queries": {
+                          "account": "@parameters('devopsOrg')"
                         },
                         "body": {
-                          "text": "@items('Para_cada_item')?['comentario']"
-                        },
-                        "authentication": {
-                          "type": "ManagedServiceIdentity",
-                          "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                          "Method": "POST",
+                          "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                          "Headers": {
+                            "Content-Type": "application/json"
+                          },
+                          "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
                         }
                       }
                     },
@@ -547,7 +568,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "14105175363086490892"
+      "templateHash": "10655126485916161436"
     }
   },
   "parameters": {
@@ -607,6 +628,10 @@ Grava (Join-Path $WORKDIR 'main.json') @'
     "connectionName": {
       "type": "string",
       "defaultValue": "sharepoint-pmo-intake"
+    },
+    "devopsConnectionName": {
+      "type": "string",
+      "defaultValue": "devops-pmo-intake"
     }
   },
   "variables": {
@@ -769,18 +794,26 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                           "runAfter": {},
                           "actions": {
                             "Criar_card": {
-                              "type": "Http",
+                              "type": "ApiConnection",
                               "runAfter": {},
                               "inputs": {
-                                "method": "POST",
-                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                                "headers": {
-                                  "Content-Type": "application/json-patch+json"
+                                "host": {
+                                  "connection": {
+                                    "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                                  }
                                 },
-                                "body": "@items('Para_cada_item')?['patch']",
-                                "authentication": {
-                                  "type": "ManagedServiceIdentity",
-                                  "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                                "method": "post",
+                                "path": "/httprequest",
+                                "queries": {
+                                  "account": "@parameters('devopsOrg')"
+                                },
+                                "body": {
+                                  "Method": "POST",
+                                  "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                                  "Headers": {
+                                    "Content-Type": "application/json-patch+json"
+                                  },
+                                  "Body": "@{string(items('Para_cada_item')?['patch'])}"
                                 }
                               }
                             }
@@ -796,18 +829,26 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                           },
                           "actions": {
                             "Criar_card_sem_area": {
-                              "type": "Http",
+                              "type": "ApiConnection",
                               "runAfter": {},
                               "inputs": {
-                                "method": "POST",
-                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                                "headers": {
-                                  "Content-Type": "application/json-patch+json"
+                                "host": {
+                                  "connection": {
+                                    "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                                  }
                                 },
-                                "body": "@items('Para_cada_item')?['patchSemArea']",
-                                "authentication": {
-                                  "type": "ManagedServiceIdentity",
-                                  "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                                "method": "post",
+                                "path": "/httprequest",
+                                "queries": {
+                                  "account": "@parameters('devopsOrg')"
+                                },
+                                "body": {
+                                  "Method": "POST",
+                                  "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                                  "Headers": {
+                                    "Content-Type": "application/json-patch+json"
+                                  },
+                                  "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
                                 }
                               }
                             }
@@ -851,20 +892,26 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                       "case": "comentario",
                       "actions": {
                         "Comentar_no_card": {
-                          "type": "Http",
+                          "type": "ApiConnection",
                           "runAfter": {},
                           "inputs": {
-                            "method": "POST",
-                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                            "headers": {
-                              "Content-Type": "application/json"
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                              }
+                            },
+                            "method": "post",
+                            "path": "/httprequest",
+                            "queries": {
+                              "account": "@parameters('devopsOrg')"
                             },
                             "body": {
-                              "text": "@items('Para_cada_item')?['comentario']"
-                            },
-                            "authentication": {
-                              "type": "ManagedServiceIdentity",
-                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                              "Method": "POST",
+                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                              "Headers": {
+                                "Content-Type": "application/json"
+                              },
+                              "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
                             }
                           }
                         },
@@ -1107,14 +1154,24 @@ Grava (Join-Path $WORKDIR 'main.json') @'
       }
     },
     {
+      "type": "Microsoft.Web/connections",
+      "apiVersion": "2016-06-01",
+      "name": "[parameters('devopsConnectionName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "displayName": "Azure DevOps - criação de cards da varredura do Teams (PMO)",
+        "api": {
+          "id": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', parameters('location'), 'visualstudioteamservices')]"
+        }
+      }
+    },
+    {
       "type": "Microsoft.Logic/workflows",
       "apiVersion": "2019-05-01",
       "name": "[parameters('logicAppName')]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
-      "identity": {
-        "type": "SystemAssigned"
-      },
       "properties": {
         "state": "Enabled",
         "definition": "[variables('$fxv#0')]",
@@ -1125,6 +1182,11 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                 "connectionId": "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]",
                 "connectionName": "[parameters('connectionName')]",
                 "id": "[reference(resourceId('Microsoft.Web/connections', parameters('connectionName')), '2016-06-01').api.id]"
+              },
+              "visualstudioteamservices": {
+                "connectionId": "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]",
+                "connectionName": "[parameters('devopsConnectionName')]",
+                "id": "[reference(resourceId('Microsoft.Web/connections', parameters('devopsConnectionName')), '2016-06-01').api.id]"
               }
             }
           },
@@ -1152,6 +1214,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
         }
       },
       "dependsOn": [
+        "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]",
         "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]"
       ]
     }
@@ -1161,20 +1224,20 @@ Grava (Join-Path $WORKDIR 'main.json') @'
       "type": "string",
       "value": "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
     },
-    "principalId": {
-      "type": "string",
-      "value": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'full').identity.principalId]"
-    },
     "connectionId": {
       "type": "string",
       "value": "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]"
+    },
+    "devopsConnectionId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]"
     }
   }
 }
 '@
 
 # ---------------------------------------------------------------------------
-Passo "1/5 Conferindo login, resource group e a chave da API"
+Passo "1/4 Conferindo login, resource group e a chave da API"
 $SUB_NAME = AzCli account show --query name -o tsv
 if (-not $SUB_NAME) { Falha "faça 'az login' primeiro (e 'az account set --subscription ...')" }
 $TENANT_ID = AzCli account show --query tenantId -o tsv
@@ -1199,7 +1262,7 @@ $CONTA = AzCli account show --query user.name -o tsv
 Ok "conta do az login: $CONTA | assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
-Passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
+Passo "2/4 Criando as conexões (SharePoint e Azure DevOps) e a Logic App $LA_NAME"
 $parametros = [ordered]@{
     '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
     contentVersion = '1.0.0.0'
@@ -1212,6 +1275,7 @@ $parametros = [ordered]@{
         pastaIntakeId   = @{ value = $PASTA_INTAKE_ID }
         logicAppName    = @{ value = $LA_NAME }
         connectionName  = @{ value = $CONN_NAME }
+        devopsConnectionName = @{ value = $DEVOPS_CONN }
     }
 }
 $arqParametros = Join-Path $WORKDIR 'parametros.json'
@@ -1224,77 +1288,33 @@ $saidaJson = & az deployment group create --resource-group $RG --name $nomeDeplo
 if ($LASTEXITCODE -ne 0) { Falha "a criação dos recursos falhou (mensagem do Azure acima)" }
 $saida = ($saidaJson -join "`n") | ConvertFrom-Json
 $LA_ID        = $saida.logicAppId.value
-$PRINCIPAL_ID = $saida.principalId.value
-$CONN_ID      = $saida.connectionId.value
-Ok "Logic App criada (identidade $PRINCIPAL_ID)"
+$CONN_ID        = $saida.connectionId.value
+$DEVOPS_CONN_ID = $saida.devopsConnectionId.value
+Ok "Logic App e conexões criadas"
 
 # ---------------------------------------------------------------------------
-Passo "3/5 Autorizando a conexão do SharePoint (único passo manual)"
-function StatusConexao {
-    $s = AzCli resource show --ids $CONN_ID --query 'properties.overallStatus' -o tsv
+Passo "3/4 Autorizando as conexões (passo manual, só na primeira vez)"
+function StatusConexao($id) {
+    $s = AzCli resource show --ids $id --query 'properties.overallStatus' -o tsv
     if ($s) { "$s".Trim() } else { 'Desconhecido' }
 }
-if ((StatusConexao) -ne 'Connected') {
-    Write-Host "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI) e depois em 'Salvar':"
+function Autorizar($id, $nome, $conta) {
+    if ((StatusConexao $id) -eq 'Connected') { Ok "conexão $nome já autorizada"; return }
+    Write-Host "    Abra o link abaixo, clique em 'Autorizar', entre com $conta e depois em 'Salvar':"
     Write-Host ""
-    Write-Host "    https://portal.azure.com/#@$TENANT_ID/resource$CONN_ID/edit"
+    Write-Host "    https://portal.azure.com/#@$TENANT_ID/resource$id/edit"
     Write-Host ""
-    while ((StatusConexao) -ne 'Connected') {
+    while ((StatusConexao $id) -ne 'Connected') {
         Read-Host "    Pressione Enter depois de salvar a autorização" | Out-Null
-        if ((StatusConexao) -ne 'Connected') { Write-Host "    Ainda não aparece como conectada. Confira se clicou em Salvar." }
+        if ((StatusConexao $id) -ne 'Connected') { Write-Host "    Ainda não aparece como conectada. Confira se clicou em Salvar." }
     }
+    Ok "conexão $nome autorizada"
 }
-Ok "conexão do SharePoint autorizada"
+Autorizar $CONN_ID 'do SharePoint' 'a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI)'
+Autorizar $DEVOPS_CONN_ID 'do Azure DevOps' 'a sua conta Coopertec (os cards serão criados em nome dela)'
 
 # ---------------------------------------------------------------------------
-Passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"
-# No Windows o az é um .cmd: '%' e '&' na URL são interpretados pelo cmd e estragam a chamada.
-# Por isso a URL não leva o nome do projeto: a lista vem inteira e o filtro é feito aqui.
-$arqErro = Join-Path $WORKDIR 'erro-devops.txt'
-$adicionou = $false
-$PROJECT_ID = $null
-$projJson = & az rest --resource $DEVOPS_RESOURCE --url "https://dev.azure.com/$DEVOPS_ORG/_apis/projects?api-version=7.1" -o json 2>$arqErro
-if ($LASTEXITCODE -eq 0 -and $projJson) {
-    $PROJECT_ID = ((($projJson -join "`n") | ConvertFrom-Json).value | Where-Object { $_.name -eq $DEVOPS_PROJECT } | Select-Object -First 1).id
-    if (-not $PROJECT_ID) { Grava $arqErro "projeto '$DEVOPS_PROJECT' não aparece na lista de projetos da organização $DEVOPS_ORG para esta conta" }
-}
-if ($PROJECT_ID) {
-    $entitlement = [ordered]@{
-        accessLevel         = @{ accountLicenseType = $ACESSO_DEVOPS }
-        user                = [ordered]@{ origin = 'aad'; originId = $PRINCIPAL_ID; subjectKind = 'servicePrincipal' }
-        projectEntitlements = @( [ordered]@{ group = @{ groupType = 'projectContributor' }; projectRef = @{ id = $PROJECT_ID } } )
-    }
-    $arqEnt = Join-Path $WORKDIR 'entitlement.json'
-    Grava $arqEnt ($entitlement | ConvertTo-Json -Depth 6)
-    $resp = & az rest --resource $DEVOPS_RESOURCE --method post `
-        --url "https://vsaex.dev.azure.com/$DEVOPS_ORG/_apis/userentitlements?api-version=7.1" `
-        --headers "Content-Type=application/json" --body ('@' + $arqEnt) -o json 2>$arqErro
-    if ($LASTEXITCODE -eq 0 -and $resp) {
-        try {
-            $r = ($resp -join "`n") | ConvertFrom-Json
-            if ($r.isSuccess -eq $true -or ($r.operationResult -and $r.operationResult.isSuccess -eq $true)) { $adicionou = $true }
-        } catch { }
-    }
-}
-if ($adicionou) {
-    Ok "Logic App adicionada ao projeto como Contributor (acesso $ACESSO_DEVOPS)"
-} else {
-    Aviso "não consegui adicionar a Logic App ao DevOps pelo script (a conta do az: $CONTA)."
-    if ((Test-Path $arqErro) -and (Get-Item $arqErro).Length -gt 0) {
-        $det = (Get-Content $arqErro -Raw); if ($det.Length -gt 600) { $det = $det.Substring(0, 600) }
-        Write-Host "    Mensagem do Azure DevOps:" 
-        Write-Host ("    " + ($det -replace "\s+", ' '))
-    }
-    Write-Host "    Se a mensagem fala de login, MFA ou 'interaction required', rode e tente de novo:"
-    Write-Host "      az login --scope $DEVOPS_RESOURCE/.default"
-    Write-Host "    Ou faça uma vez, no navegador (o script segue para o teste):"
-    Write-Host "      1. https://dev.azure.com/$DEVOPS_ORG/_settings/users  ->  Add users"
-    Write-Host "      2. Em 'Users or service principals', procure por: $LA_NAME"
-    Write-Host "      3. Nível de acesso: Stakeholder  |  Projeto: $DEVOPS_PROJECT  |  Grupo: Contributors"
-}
-
-# ---------------------------------------------------------------------------
-Passo "5/5 Rodando a Logic App uma vez"
+Passo "4/4 Rodando a Logic App uma vez"
 & az rest --method post --url "https://management.azure.com$LA_ID/triggers/$TRIGGER_NAME/run?api-version=2016-06-01" -o none
 Start-Sleep -Seconds 25
 # sem '&$top=1' na URL (o cmd do Windows trata '&' como separador); a lista já vem da mais recente para a mais antiga
