@@ -85,6 +85,12 @@ resource tabelaConfig 'Microsoft.Storage/storageAccounts/tableServices/tables@20
   name: 'pmoconfig'
 }
 
+// M2: registro das mensagens do Teams que já viraram card (evita duplicar). Só acrescenta; nada apaga.
+resource tabelaIntake 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
+  parent: tableService
+  name: 'pmointake'
+}
+
 // ── Observabilidade (F5): Log Analytics + Application Insights ──
 // O Static Web Apps envia ao Application Insights as requisições e as exceções da API quando a
 // configuração APPLICATIONINSIGHTS_CONNECTION_STRING existe (o pipeline a define). Alertas e painel

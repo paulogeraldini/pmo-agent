@@ -5,6 +5,7 @@
 function criarArmazenamentoMemoria() {
   const movimentos = new Map(); // `${partitionKey}\u0000${rowKey}` -> entidade
   const docs = new Map(); // nome -> { dados, versao }
+  const mensagens = new Map(); // hash -> registro do intake (M2)
 
   return {
     async ping() { return true; },
@@ -32,8 +33,35 @@ function criarArmazenamentoMemoria() {
       return novo;
     },
 
+    // Intake (M2): reserva atômica de uma mensagem do Teams. Só acrescenta e atualiza; nunca apaga.
+    async reservarMensagem(hash, { tipo, agora, expiraMs, maxTentativas }) {
+      const atual = mensagens.get(hash);
+      if (!atual) {
+        mensagens.set(hash, { estado: 'reservado', tipo, tentativas: 1, criadoEm: agora, atualizadoEm: agora });
+        return { reservada: true };
+      }
+      const retomavel = (atual.estado === 'falhou' || (atual.estado === 'reservado' && agora - atual.atualizadoEm > expiraMs))
+        && atual.tentativas < maxTentativas;
+      if (!retomavel) return { reservada: false, atual: { ...atual } };
+      mensagens.set(hash, { ...atual, estado: 'reservado', tentativas: atual.tentativas + 1, atualizadoEm: agora });
+      return { reservada: true };
+    },
+
+    async lerMensagem(hash) {
+      const m = mensagens.get(hash);
+      return m ? { ...m } : null;
+    },
+
+    async atualizarMensagem(hash, campos) {
+      const atual = mensagens.get(hash);
+      if (!atual) return false;
+      mensagens.set(hash, { ...atual, ...campos });
+      return true;
+    },
+
     // Só para os testes: inspeção do que foi gravado.
     _movimentos: movimentos,
+    _mensagens: mensagens,
   };
 }
 

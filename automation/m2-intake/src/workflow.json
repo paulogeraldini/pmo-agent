@@ -1,0 +1,494 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "apiBase": {
+      "type": "String"
+    },
+    "intakeKey": {
+      "type": "SecureString"
+    },
+    "devopsOrg": {
+      "type": "String"
+    },
+    "devopsProject": {
+      "type": "String"
+    },
+    "pastaIntake": {
+      "type": "String"
+    },
+    "janelaMinutos": {
+      "type": "Int",
+      "defaultValue": 180
+    }
+  },
+  "triggers": {
+    "Recorrencia": {
+      "type": "Recurrence",
+      "recurrence": {
+        "frequency": "Minute",
+        "interval": 10
+      }
+    }
+  },
+  "actions": {
+    "Pasta": {
+      "type": "ApiConnection",
+      "runAfter": {
+        "Variavel_falhas": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['onedrive']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/datasets/default/GetFileByPath",
+        "queries": {
+          "path": "@parameters('pastaIntake')",
+          "inferContentType": true
+        }
+      }
+    },
+    "Arquivos": {
+      "type": "ApiConnection",
+      "runAfter": {
+        "Pasta": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "@parameters('$connections')['onedrive']['connectionId']"
+          }
+        },
+        "method": "get",
+        "path": "/datasets/default/foldersV2/@{encodeURIComponent(encodeURIComponent(body('Pasta')?['Id']))}"
+      }
+    },
+    "Arquivos_recentes": {
+      "type": "Query",
+      "runAfter": {
+        "Arquivos": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "from": "@coalesce(body('Arquivos')?['value'], body('Arquivos'))",
+        "where": "@and(endsWith(toLower(item()?['Name']), '.json'), greater(ticks(item()?['LastModified']), ticks(addMinutes(utcNow(), mul(-1, parameters('janelaMinutos'))))))"
+      }
+    },
+    "Para_cada_arquivo": {
+      "type": "Foreach",
+      "runAfter": {
+        "Arquivos_recentes": [
+          "Succeeded"
+        ]
+      },
+      "foreach": "@body('Arquivos_recentes')",
+      "runtimeConfiguration": {
+        "concurrency": {
+          "repetitions": 1
+        }
+      },
+      "actions": {
+        "Conteudo": {
+          "type": "ApiConnection",
+          "runAfter": {},
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['onedrive']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/datasets/default/files/@{encodeURIComponent(encodeURIComponent(items('Para_cada_arquivo')?['Id']))}/content",
+            "queries": {
+              "inferContentType": true
+            }
+          }
+        },
+        "Arquivo_json": {
+          "type": "Compose",
+          "runAfter": {
+            "Conteudo": [
+              "Succeeded"
+            ]
+          },
+          "inputs": "@json(if(contains(string(body('Conteudo')), '$content'), base64ToString(body('Conteudo')?['$content']), string(body('Conteudo'))))"
+        },
+        "Entregar_lote": {
+          "type": "Http",
+          "runAfter": {
+            "Arquivo_json": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('apiBase')}api/intake/lote",
+            "headers": {
+              "Content-Type": "application/json",
+              "X-Pmo-Intake-Key": "@parameters('intakeKey')"
+            },
+            "body": {
+              "demandas": "@coalesce(outputs('Arquivo_json')?['demandas'], json('[]'))"
+            }
+          }
+        },
+        "Para_cada_item": {
+          "type": "Foreach",
+          "runAfter": {
+            "Entregar_lote": [
+              "Succeeded"
+            ]
+          },
+          "foreach": "@coalesce(body('Entregar_lote')?['itens'], json('[]'))",
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "actions": {
+            "Processar": {
+              "type": "Switch",
+              "runAfter": {
+                "Zerar_erro": [
+                  "Succeeded"
+                ]
+              },
+              "expression": "@items('Para_cada_item')?['tipo']",
+              "cases": {
+                "Nova": {
+                  "case": "nova",
+                  "actions": {
+                    "Tentar_com_area": {
+                      "type": "Scope",
+                      "runAfter": {},
+                      "actions": {
+                        "Criar_card": {
+                          "type": "Http",
+                          "runAfter": {},
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json"
+                            },
+                            "body": "@items('Para_cada_item')?['patch']",
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Tentar_sem_area": {
+                      "type": "Scope",
+                      "runAfter": {
+                        "Tentar_com_area": [
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "actions": {
+                        "Criar_card_sem_area": {
+                          "type": "Http",
+                          "runAfter": {},
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json"
+                            },
+                            "body": "@items('Para_cada_item')?['patchSemArea']",
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Definir_resultado": {
+                      "type": "SetVariable",
+                      "runAfter": {
+                        "Tentar_com_area": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ],
+                        "Tentar_sem_area": [
+                          "Succeeded",
+                          "Failed",
+                          "Skipped",
+                          "TimedOut"
+                        ]
+                      },
+                      "inputs": {
+                        "name": "resultadoId",
+                        "value": "@int(coalesce(actions('Criar_card')?['outputs']?['body']?['id'], actions('Criar_card_sem_area')?['outputs']?['body']?['id'], 0))"
+                      }
+                    },
+                    "Definir_erro": {
+                      "type": "SetVariable",
+                      "runAfter": {
+                        "Definir_resultado": [
+                          "Succeeded"
+                        ]
+                      },
+                      "inputs": {
+                        "name": "resultadoErro",
+                        "value": "@{coalesce(actions('Criar_card_sem_area')?['outputs']?['body']?['message'], actions('Criar_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
+                      }
+                    }
+                  }
+                },
+                "Comentario": {
+                  "case": "comentario",
+                  "actions": {
+                    "Comentar_no_card": {
+                      "type": "Http",
+                      "runAfter": {},
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                        "headers": {
+                          "Content-Type": "application/json"
+                        },
+                        "body": {
+                          "text": "@items('Para_cada_item')?['comentario']"
+                        },
+                        "authentication": {
+                          "type": "ManagedServiceIdentity",
+                          "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                        }
+                      }
+                    },
+                    "Definir_resultado": {
+                      "type": "SetVariable",
+                      "runAfter": {
+                        "Comentar_no_card": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "inputs": {
+                        "name": "resultadoId",
+                        "value": "@if(equals(actions('Comentar_no_card')?['status'], 'Succeeded'), int(items('Para_cada_item')?['cardId']), 0)"
+                      }
+                    },
+                    "Definir_erro": {
+                      "type": "SetVariable",
+                      "runAfter": {
+                        "Definir_resultado": [
+                          "Succeeded"
+                        ]
+                      },
+                      "inputs": {
+                        "name": "resultadoErro",
+                        "value": "@{coalesce(actions('Comentar_no_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
+                      }
+                    }
+                  }
+                }
+              },
+              "default": {
+                "actions": {
+                  "Tipo_desconhecido": {
+                    "type": "SetVariable",
+                    "runAfter": {},
+                    "inputs": {
+                      "name": "resultadoErro",
+                      "value": "tipo desconhecido"
+                    }
+                  }
+                }
+              }
+            },
+            "Deu_certo": {
+              "type": "If",
+              "runAfter": {
+                "Processar": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "expression": {
+                "and": [
+                  {
+                    "greater": [
+                      "@variables('resultadoId')",
+                      0
+                    ]
+                  }
+                ]
+              },
+              "actions": {
+                "Confirmar": {
+                  "type": "Http",
+                  "runAfter": {},
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{parameters('apiBase')}api/intake/confirmar",
+                    "headers": {
+                      "Content-Type": "application/json",
+                      "X-Pmo-Intake-Key": "@parameters('intakeKey')"
+                    },
+                    "body": {
+                      "hash": "@items('Para_cada_item')?['hash']",
+                      "cardId": "@variables('resultadoId')"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Registrar_falha": {
+                    "type": "Http",
+                    "runAfter": {},
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('apiBase')}api/intake/falha",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "X-Pmo-Intake-Key": "@parameters('intakeKey')"
+                      },
+                      "body": {
+                        "hash": "@items('Para_cada_item')?['hash']",
+                        "motivo": "@variables('resultadoErro')"
+                      }
+                    }
+                  },
+                  "Contar_falha": {
+                    "type": "IncrementVariable",
+                    "runAfter": {
+                      "Registrar_falha": [
+                        "Succeeded",
+                        "Failed"
+                      ]
+                    },
+                    "inputs": {
+                      "name": "falhas",
+                      "value": 1
+                    }
+                  }
+                }
+              }
+            },
+            "Zerar_id": {
+              "type": "SetVariable",
+              "runAfter": {},
+              "inputs": {
+                "name": "resultadoId",
+                "value": 0
+              }
+            },
+            "Zerar_erro": {
+              "type": "SetVariable",
+              "runAfter": {
+                "Zerar_id": [
+                  "Succeeded"
+                ]
+              },
+              "inputs": {
+                "name": "resultadoErro",
+                "value": ""
+              }
+            }
+          }
+        }
+      }
+    },
+    "Variavel_id": {
+      "type": "InitializeVariable",
+      "runAfter": {},
+      "inputs": {
+        "variables": [
+          {
+            "name": "resultadoId",
+            "type": "Integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Variavel_erro": {
+      "type": "InitializeVariable",
+      "runAfter": {
+        "Variavel_id": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "resultadoErro",
+            "type": "String",
+            "value": ""
+          }
+        ]
+      }
+    },
+    "Variavel_falhas": {
+      "type": "InitializeVariable",
+      "runAfter": {
+        "Variavel_erro": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "falhas",
+            "type": "Integer",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "Conferir_falhas": {
+      "type": "If",
+      "runAfter": {
+        "Para_cada_arquivo": [
+          "Succeeded",
+          "Failed"
+        ]
+      },
+      "expression": {
+        "and": [
+          {
+            "greater": [
+              "@variables('falhas')",
+              0
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Terminar_com_falha": {
+          "type": "Terminate",
+          "runAfter": {},
+          "inputs": {
+            "runStatus": "Failed",
+            "runError": {
+              "code": "IntakeComFalha",
+              "message": "@{concat(string(variables('falhas')), ' demanda(s) não viraram card. Último motivo: ', variables('resultadoErro'))}"
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputs": {}
+}

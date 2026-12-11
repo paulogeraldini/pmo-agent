@@ -80,3 +80,6 @@ A infraestrutura é aplicada em modo incremental: o pipeline cria e atualiza rec
 ## Preparação única do Azure
 
 Rode `infra/bootstrap/bootstrap-onda0.sh` no Azure Cloud Shell. Ele cria a identidade do pipeline (OIDC, sem senha), o Static Web Apps, libera o login e o CORS nos novos endereços, cria um orçamento com alerta e configura o GitHub.
+
+## Varredura do Teams (M2)
+Cards nascem no Backlog (etiquetas `triagem` e `origem-teams`) a partir das conversas do Teams. O Claude grava um arquivo por rodada na pasta `PMO/intake` e a Logic App `la-pmo-intake` entrega à API (`/api/intake/*`) e cria o card. Detalhes e instalação em [`automation/m2-intake/README.md`](automation/m2-intake/README.md).

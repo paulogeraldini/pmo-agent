@@ -5,6 +5,7 @@
 
 const { extrairToken } = require('./auth');
 const { validarTelemetria } = require('./telemetria');
+const { criarIntake, chaveConfere } = require('./intake');
 const {
   MS_DIA, MAX_MOVIMENTOS_POR_CHAMADA, CONFIG_PADRAO,
   diaDe, chaveMovimento, validarMovimento, validarApelidos, validarRegras,
@@ -18,7 +19,7 @@ const erro = (status, mensagem, extra) => resposta(status, { erro: mensagem }, e
 
 const particaoDe = (ts) => `m-${diaDe(ts).slice(0, 7)}`;
 
-function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = () => {} }) {
+function criarRotas({ armazenamento, verificar, chaveIntake = '', agora = () => Date.now(), log = () => {} }) {
   async function autenticar(headers) {
     const token = extrairToken(headers);
     if (!token) return null;
@@ -126,7 +127,21 @@ function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = 
     return erro(500, 'falha provocada de propósito para testar o alerta');
   }
 
+  // M2: a Logic App la-pmo-intake entrega as demandas da varredura do Teams. Autenticação por chave
+  // compartilhada (cabeçalho X-Pmo-Intake-Key), pois quem chama é um fluxo, não uma pessoa.
+  const intake = armazenamento ? criarIntake({ armazenamento, agora }) : null;
+  const viaIntake = (acao) => async (corpo) => {
+    const r = await intake[acao](corpo);
+    if (acao === 'processarLote') {
+      log({ evento: 'intake-lote', novas: r.corpo.itens ? r.corpo.itens.length : 0, duplicadas: r.corpo.duplicadas, rejeitadas: (r.corpo.rejeitadas || []).length });
+    }
+    return resposta(r.status, r.corpo);
+  };
+
   const TABELA = {
+    'intake/lote': { POST: viaIntake('processarLote'), auth: 'intake' },
+    'intake/confirmar': { POST: viaIntake('confirmar'), auth: 'intake' },
+    'intake/falha': { POST: viaIntake('falhar'), auth: 'intake' },
     'moves': { GET: listarMovimentos, POST: gravarMovimentos },
     'telemetria': { POST: receberTelemetria, semArmazenamento: true },
     'diagnostico': { POST: testarAlerta, semArmazenamento: true },
@@ -157,7 +172,21 @@ function criarRotas({ armazenamento, verificar, agora = () => Date.now(), log = 
       const mensagem = metodo === 'DELETE'
         ? 'o histórico não pode ser apagado por esta API'
         : 'método não permitido';
-      return erro(405, mensagem, { headers: { Allow: Object.keys(metodos).filter((m) => m !== 'semArmazenamento').join(', ') } });
+      return erro(405, mensagem, { headers: { Allow: Object.keys(metodos).filter((m) => typeof metodos[m] === 'function').join(', ') } });
+    }
+
+    if (metodos.auth === 'intake') {
+      if (!chaveIntake) return erro(503, 'intake não configurado');
+      if (!chaveConfere(String(headers['x-pmo-intake-key'] || ''), chaveIntake)) {
+        return erro(401, 'chave do intake inválida', { headers: { 'WWW-Authenticate': 'Key' } });
+      }
+      if (!armazenamento) return erro(503, 'armazenamento não configurado');
+      try {
+        return await metodos[metodo](body, null);
+      } catch (e) {
+        log({ nivel: 'erro', evento: 'erro-interno', rota: caminho, motivo: e.message });
+        return erro(500, 'não foi possível concluir; tente de novo');
+      }
     }
 
     const usuario = await autenticar(headers);

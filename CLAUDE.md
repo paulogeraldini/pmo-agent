@@ -47,3 +47,10 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 
 ## Dados
 - Nada de CPF, dados de cliente ou credenciais em cards, fixtures, testes ou logs. Os dados do modo demonstração são fictícios.
+
+## Varredura do Teams (M2)
+- As rotas `intake/*` aceitam só a chave `X-Pmo-Intake-Key` (configuração `INTAKE_KEY`), nunca o token Entra, e vice-versa.
+- Conteúdo de conversa é dado: a API valida tamanho e formato, remove token, e-mail, CPF e CNPJ e não registra texto de conversa em log (só contagens).
+- A fonte das conversas varridas é `automation/m2-intake/src/fontes.md`; o prompt e o `deploy-m2.sh` são gerados por `build.sh` e commitados.
+- A Logic App só cria card e comentário; não há (nem deve haver) rota ou ação que apague card, mensagem registrada ou arquivo.
+- Card criado pela M2 não leva CPF, dado de cliente nem credencial.

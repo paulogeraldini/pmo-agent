@@ -207,12 +207,15 @@ jobs:
           [ -n "$CHAT" ] || { echo "la-pmo-notify (M1) não encontrada ou sem chat configurado; instale a M1 antes"; exit 1; }
           HOST="${{ vars.PMO_CUSTOM_DOMAIN }}"
           [ -n "$HOST" ] || HOST=$(az staticwebapp show -n "${{ vars.SWA_NAME }}" -g "$RG" --query defaultHostname -o tsv)
+          # Vigia só as Logic Apps que já existem (a M1 e a M2 são instaladas por script, em momentos diferentes)
+          LOGICAPPS=$(az resource list -g "$RG" --resource-type Microsoft.Logic/workflows --query "[?starts_with(name, 'la-pmo-') && name != 'la-pmo-alert'].name" -o json)
+          echo "Logic Apps vigiadas: $LOGICAPPS"
           timeout 15m az deployment group create \
             --resource-group "$RG" \
             --name "pmo-obs-${{ github.run_number }}" \
             --mode Incremental \
             --template-file infra/observabilidade.bicep \
-            --parameters teamsChatId="$CHAT" boardUrl="https://$HOST/" \
+            --parameters teamsChatId="$CHAT" boardUrl="https://$HOST/" logicAppsMonitoradas="$LOGICAPPS" \
             -o none
       - name: Registra falha dos alertas
         if: failure()
