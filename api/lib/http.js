@@ -16,6 +16,7 @@ function obterApp(log) {
     app = criarRotas({
       armazenamento: process.env.TABLES_CONNECTION ? criarArmazenamento(process.env.TABLES_CONNECTION) : null,
       verificar: criarVerificador({ tenantId: TENANT_ID, clientId: CLIENT_ID }),
+      chaveIntake: process.env.INTAKE_KEY || '',
       log,
     });
   }

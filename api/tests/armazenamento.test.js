@@ -53,6 +53,23 @@ function contrato(nome, criar, opcoes = {}) {
     assert.deepEqual(await a.lerDoc(doc), { x: 1, y: 2 });
   });
 
+  test(`${nome}: intake: reserva atômica, retomada após falha e atualização sem apagar`, opcoes, async () => {
+    const a = await criar();
+    const h = (`i${sufixo}`).padEnd(32, '0').slice(0, 32);
+    const base = { tipo: 'nova', agora: 1_000, expiraMs: 60_000, maxTentativas: 3 };
+    assert.equal(await a.lerMensagem(h), null);
+    const resultados = await Promise.all(Array.from({ length: 8 }, () => a.reservarMensagem(h, base)));
+    assert.equal(resultados.filter((r) => r.reservada).length, 1, 'só uma reserva simultânea vence');
+    assert.equal((await a.reservarMensagem(h, { ...base, agora: 2_000 })).reservada, false);
+    assert.equal(await a.atualizarMensagem(h, { estado: 'falhou', motivo: 'x' }), true);
+    assert.equal((await a.reservarMensagem(h, { ...base, agora: 3_000 })).reservada, true, 'falha libera nova tentativa');
+    await a.atualizarMensagem(h, { estado: 'criado', cardId: 77 });
+    const r = await a.reservarMensagem(h, { ...base, agora: 999_999 });
+    assert.equal(r.reservada, false);
+    assert.equal(r.atual.cardId, 77);
+    assert.equal(await a.atualizarMensagem('f'.repeat(32), { estado: 'criado' }), false);
+  });
+
   test(`${nome}: 20 atualizações simultâneas do mesmo documento não perdem nenhuma`, opcoes, async () => {
     const a = await criar();
     const doc = `conc-${sufixo}`;

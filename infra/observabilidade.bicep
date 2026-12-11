@@ -78,37 +78,39 @@ resource grupoDeAcao 'Microsoft.Insights/actionGroups@2023-01-01' = {
   }
 }
 
-// ── Alertas de log (Application Insights) ──
-var consultaApiErro = 'requests | where toint(resultCode) >= 500 | project timestamp, name, resultCode'
+// ── Alertas (Application Insights) ──
 var consultaApiLenta = 'requests | where name !has "health" | summarize n = count(), p95 = percentile(duration, 95) | where n >= 5 and p95 > 3000'
 var consultaInterface = 'traces | where severityLevel >= 3 and message has "interface-erro" | summarize n = count() | where n >= 3'
 
-resource alertaApiErro 'Microsoft.Insights/scheduledQueryRules@2022-06-15' = {
+// Erro de servidor da API: alerta de MÉTRICA (o Azure não aceita consulta de log a cada 1 minuto para esta tabela).
+// "Requisições com falha" conta as respostas 5xx; avalia a cada minuto para o aviso chegar em até 5 minutos.
+resource alertaApiErro 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   name: 'alerta-pmo-api-erro'
-  location: location
+  location: 'global'
   tags: tags
-  kind: 'LogAlert'
   properties: {
-    displayName: 'PMO Agent: a API respondeu com erro'
     description: 'A API do board devolveu erro de servidor (5xx) nos últimos 5 minutos. Dados compartilhados podem estar indisponíveis; o board segue com a cópia do navegador.'
     severity: 1
     enabled: true
+    scopes: [ insights.id ]
     evaluationFrequency: 'PT1M'
     windowSize: 'PT5M'
-    scopes: [ insights.id ]
     autoMitigate: true
     criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
       allOf: [
         {
-          query: consultaApiErro
+          name: 'requisicoes-com-falha'
+          metricNamespace: 'microsoft.insights/components'
+          metricName: 'requests/failed'
+          operator: 'GreaterThan'
+          threshold: 0
           timeAggregation: 'Count'
-          operator: 'GreaterThanOrEqual'
-          threshold: 1
-          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+          criterionType: 'StaticThresholdCriterion'
         }
       ]
     }
-    actions: { actionGroups: [ grupoDeAcao.id ] }
+    actions: [ { actionGroupId: grupoDeAcao.id } ]
   }
 }
 
