@@ -139,3 +139,9 @@ test('Logic App: nomes de ação únicos no fluxo todo e só referências a aç�
   // toda dependência (runAfter) aponta para uma ação do mesmo nível
   (function conferir(a) { for (const v of Object.values(a || {})) { for (const r of Object.keys(v.runAfter || {})) assert.ok(a[r], `runAfter aponta para ${r}, que não está no mesmo nível`); conferir(v.actions); conferir(v.else && v.else.actions); Object.values(v.cases || {}).forEach((c) => conferir(c.actions)); conferir(v.default && v.default.actions); } })(def.actions);
 });
+
+test('PowerShell: nenhuma URL passada ao az leva % ou & (o az do Windows é um .cmd e estraga esses caracteres)', () => {
+  const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
+  const ruins = ps.split(/\r?\n/).filter((l) => /--url\s/.test(l) && /--url\s+[^\s]*[%&]/.test(l));
+  assert.deepEqual(ruins, []);
+});

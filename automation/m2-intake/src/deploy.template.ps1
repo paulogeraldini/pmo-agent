@@ -143,12 +143,17 @@ Ok "conexão do SharePoint autorizada"
 
 # ---------------------------------------------------------------------------
 Passo "4/5 Dando à Logic App acesso ao projeto no Azure DevOps"
-$PROJECT_ENC = [Uri]::EscapeDataString($DEVOPS_PROJECT)
+# No Windows o az é um .cmd: '%' e '&' na URL são interpretados pelo cmd e estragam a chamada.
+# Por isso a URL não leva o nome do projeto: a lista vem inteira e o filtro é feito aqui.
 $arqErro = Join-Path $WORKDIR 'erro-devops.txt'
 $adicionou = $false
-$projJson = & az rest --resource $DEVOPS_RESOURCE --url "https://dev.azure.com/$DEVOPS_ORG/_apis/projects/${PROJECT_ENC}?api-version=7.1" -o json 2>$arqErro
+$PROJECT_ID = $null
+$projJson = & az rest --resource $DEVOPS_RESOURCE --url "https://dev.azure.com/$DEVOPS_ORG/_apis/projects?api-version=7.1" -o json 2>$arqErro
 if ($LASTEXITCODE -eq 0 -and $projJson) {
-    $PROJECT_ID = (($projJson -join "`n") | ConvertFrom-Json).id
+    $PROJECT_ID = ((($projJson -join "`n") | ConvertFrom-Json).value | Where-Object { $_.name -eq $DEVOPS_PROJECT } | Select-Object -First 1).id
+    if (-not $PROJECT_ID) { Grava $arqErro "projeto '$DEVOPS_PROJECT' não aparece na lista de projetos da organização $DEVOPS_ORG para esta conta" }
+}
+if ($PROJECT_ID) {
     $entitlement = [ordered]@{
         accessLevel         = @{ accountLicenseType = $ACESSO_DEVOPS }
         user                = [ordered]@{ origin = 'aad'; originId = $PRINCIPAL_ID; subjectKind = 'servicePrincipal' }
@@ -187,7 +192,8 @@ if ($adicionou) {
 Passo "5/5 Rodando a Logic App uma vez"
 & az rest --method post --url "https://management.azure.com$LA_ID/triggers/$TRIGGER_NAME/run?api-version=2016-06-01" -o none
 Start-Sleep -Seconds 25
-$RUN_ID = AzCli rest --method get --url ('https://management.azure.com' + $LA_ID + '/runs?api-version=2016-06-01&$top=1') --query 'value[0].name' -o tsv
+# sem '&$top=1' na URL (o cmd do Windows trata '&' como separador); a lista já vem da mais recente para a mais antiga
+$RUN_ID = AzCli rest --method get --url "https://management.azure.com$LA_ID/runs?api-version=2016-06-01" --query 'value[0].name' -o tsv
 $RUN_ID = "$RUN_ID".Trim()
 $STATUS = AzCli rest --method get --url "https://management.azure.com$LA_ID/runs/${RUN_ID}?api-version=2016-06-01" --query 'properties.status' -o tsv
 $STATUS = "$STATUS".Trim()
