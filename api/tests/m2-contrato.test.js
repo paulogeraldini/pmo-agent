@@ -124,3 +124,18 @@ test('os scripts levam o modelo ARM compilado e não dependem de baixar o Bicep'
     assert.match(t, /--template-file[^\n]*main\.json/);
   }
 });
+
+test('Logic App: nomes de ação únicos no fluxo todo e só referências a ações que existem', () => {
+  // o Azure recusa a implantação se dois ramos usam o mesmo nome de ação (erro real visto na primeira instalação)
+  const txt = ler('src', 'workflow.json');
+  const def = JSON.parse(txt);
+  const nomes = [];
+  (function varrer(a) { for (const [n, v] of Object.entries(a || {})) { nomes.push(n); varrer(v.actions); varrer(v.else && v.else.actions); Object.values(v.cases || {}).forEach((c) => varrer(c.actions)); varrer(v.default && v.default.actions); } })(def.actions);
+  const repetidos = nomes.filter((n, i) => nomes.indexOf(n) !== i);
+  assert.deepEqual(repetidos, [], `nomes de ação repetidos: ${repetidos.join(', ')}`);
+  const refs = new Set([...txt.matchAll(/(?:body|actions|outputs|result)\('([^']+)'\)/g)].map((m) => m[1]));
+  const inexistentes = [...refs].filter((n) => !nomes.includes(n));
+  assert.deepEqual(inexistentes, [], `referências a ações que não existem: ${inexistentes.join(', ')}`);
+  // toda dependência (runAfter) aponta para uma ação do mesmo nível
+  (function conferir(a) { for (const v of Object.values(a || {})) { for (const r of Object.keys(v.runAfter || {})) assert.ok(a[r], `runAfter aponta para ${r}, que não está no mesmo nível`); conferir(v.actions); conferir(v.else && v.else.actions); Object.values(v.cases || {}).forEach((c) => conferir(c.actions)); conferir(v.default && v.default.actions); } })(def.actions);
+});

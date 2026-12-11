@@ -263,7 +263,7 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                         }
                       }
                     },
-                    "Definir_resultado": {
+                    "Definir_resultado_nova": {
                       "type": "SetVariable",
                       "runAfter": {
                         "Tentar_com_area": [
@@ -283,10 +283,10 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                         "value": "@int(coalesce(actions('Criar_card')?['outputs']?['body']?['id'], actions('Criar_card_sem_area')?['outputs']?['body']?['id'], 0))"
                       }
                     },
-                    "Definir_erro": {
+                    "Definir_erro_nova": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Definir_resultado": [
+                        "Definir_resultado_nova": [
                           "Succeeded"
                         ]
                       },
@@ -318,7 +318,7 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                         }
                       }
                     },
-                    "Definir_resultado": {
+                    "Definir_resultado_comentario": {
                       "type": "SetVariable",
                       "runAfter": {
                         "Comentar_no_card": [
@@ -332,10 +332,10 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                         "value": "@if(equals(actions('Comentar_no_card')?['status'], 'Succeeded'), int(items('Para_cada_item')?['cardId']), 0)"
                       }
                     },
-                    "Definir_erro": {
+                    "Definir_erro_comentario": {
                       "type": "SetVariable",
                       "runAfter": {
-                        "Definir_resultado": [
+                        "Definir_resultado_comentario": [
                           "Succeeded"
                         ]
                       },
@@ -547,7 +547,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "12032827611948066648"
+      "templateHash": "11417772958062679527"
     }
   },
   "parameters": {
@@ -813,7 +813,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                             }
                           }
                         },
-                        "Definir_resultado": {
+                        "Definir_resultado_nova": {
                           "type": "SetVariable",
                           "runAfter": {
                             "Tentar_com_area": [
@@ -833,10 +833,10 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                             "value": "@int(coalesce(actions('Criar_card')?['outputs']?['body']?['id'], actions('Criar_card_sem_area')?['outputs']?['body']?['id'], 0))"
                           }
                         },
-                        "Definir_erro": {
+                        "Definir_erro_nova": {
                           "type": "SetVariable",
                           "runAfter": {
-                            "Definir_resultado": [
+                            "Definir_resultado_nova": [
                               "Succeeded"
                             ]
                           },
@@ -868,7 +868,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                             }
                           }
                         },
-                        "Definir_resultado": {
+                        "Definir_resultado_comentario": {
                           "type": "SetVariable",
                           "runAfter": {
                             "Comentar_no_card": [
@@ -882,10 +882,10 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                             "value": "@if(equals(actions('Comentar_no_card')?['status'], 'Succeeded'), int(items('Para_cada_item')?['cardId']), 0)"
                           }
                         },
-                        "Definir_erro": {
+                        "Definir_erro_comentario": {
                           "type": "SetVariable",
                           "runAfter": {
-                            "Definir_resultado": [
+                            "Definir_resultado_comentario": [
                               "Succeeded"
                             ]
                           },
