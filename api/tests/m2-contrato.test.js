@@ -75,3 +75,25 @@ test('a Logic App lê o site SharePoint da equipe (não o OneDrive pessoal)', ()
   assert.match(ler('src', 'main.bicep'), /sites\/CooperTec-DadoseBI/);
   assert.match(ler('prompt-tarefa-agendada.md'), /CooperTec-DadoseBI/);
 });
+
+test('o script em PowerShell embute a Logic App e o Bicep atuais, com BOM para acentos', () => {
+  const bruto = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'));
+  assert.deepEqual([...bruto.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'sem BOM o Windows PowerShell 5.1 estraga os acentos');
+  const ps = bruto.toString('utf8').replace(/\r\n/g, '\n');
+  assert.ok(ps.includes(ler('src', 'workflow.json').trim().replace(/\r\n/g, '\n')), 'deploy-m2.ps1 desatualizado: rode build.sh');
+  assert.ok(ps.includes(ler('src', 'main.bicep').trim().replace(/\r\n/g, '\n')), 'deploy-m2.ps1 desatualizado: rode build.sh');
+  assert.doesNotMatch(ps, /@@/);
+  // here-strings fechadas e uma função nunca com o mesmo nome do executável (o PowerShell não diferencia maiúsculas)
+  assert.equal((ps.match(/@'\n/g) || []).length, (ps.match(/\n'@/g) || []).length);
+  assert.doesNotMatch(ps, /^function az\b/im);
+});
+
+test('os dois scripts de instalação usam os mesmos parâmetros e a mesma chave', () => {
+  const sh = ler('deploy-m2.sh');
+  const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
+  for (const t of ['INTAKE_KEY', 'sharepoint-pmo-intake', 'la-pmo-intake', 'CooperTec-DadoseBI', '499b84ac-1321-427f-aa17-267ca6975798', 'userentitlements', 'Recorrencia']) {
+    assert.ok(sh.includes(t), `sh sem ${t}`);
+    assert.ok(ps.includes(t), `ps1 sem ${t}`);
+  }
+  assert.ok(ps.includes("'%252fShared Documents%252fPMO%252fintake'") && sh.includes('%252fShared Documents%252fPMO%252fintake'));
+});
