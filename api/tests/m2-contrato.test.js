@@ -91,7 +91,7 @@ test('o script em PowerShell embute a Logic App e o Bicep atuais, com BOM para a
 test('os dois scripts de instalação usam os mesmos parâmetros e a mesma chave', () => {
   const sh = ler('deploy-m2.sh');
   const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
-  for (const t of ['INTAKE_KEY', 'sharepoint-pmo-intake', 'la-pmo-intake', 'CooperTec-DadoseBI', '499b84ac-1321-427f-aa17-267ca6975798', 'userentitlements', 'Recorrencia']) {
+  for (const t of ['INTAKE_KEY', 'sharepoint-pmo-intake', 'la-pmo-intake', 'CooperTec-DadoseBI', 'devops-pmo-intake', 'Recorrencia']) {
     assert.ok(sh.includes(t), `sh sem ${t}`);
     assert.ok(ps.includes(t), `ps1 sem ${t}`);
   }
@@ -107,7 +107,7 @@ test('o script em PowerShell nunca fecha a janela sem mostrar o motivo', () => {
 test('os scripts levam o modelo ARM compilado e não dependem de baixar o Bicep', () => {
   const modelo = JSON.parse(ler('src', 'main.json'));
   const recursos = modelo.resources.map((r) => r.type);
-  assert.deepEqual(recursos.sort(), ['Microsoft.Logic/workflows', 'Microsoft.Web/connections']);
+  assert.deepEqual(recursos.sort(), ['Microsoft.Logic/workflows', 'Microsoft.Web/connections', 'Microsoft.Web/connections']);
   // a Logic App do modelo é a mesma definição de src/workflow.json (main.json em dia com o Bicep)
   const la = modelo.resources.find((r) => r.type === 'Microsoft.Logic/workflows');
   // o Bicep guarda o arquivo carregado (loadJsonContent) numa variável do modelo
@@ -151,4 +151,27 @@ test('Logic App: a lista de arquivos do SharePoint é usada direto (vem como lis
   const def = JSON.parse(ler('src', 'workflow.json'));
   assert.equal(def.actions.Arquivos_recentes.inputs.from, "@body('Arquivos')");
   assert.doesNotMatch(ler('src', 'workflow.json'), /body\('Arquivos'\)\?\['value'\]/);
+});
+
+test('Logic App cria card e comentário pelo conector do Azure DevOps (conta de quem autorizou), sem identidade gerenciada', () => {
+  const def = JSON.parse(ler('src', 'workflow.json'));
+  const item = def.actions.Para_cada_arquivo.actions.Para_cada_item.actions.Processar;
+  const acoes = [
+    item.cases.Nova.actions.Tentar_com_area.actions.Criar_card,
+    item.cases.Nova.actions.Tentar_sem_area.actions.Criar_card_sem_area,
+    item.cases.Comentario.actions.Comentar_no_card,
+  ];
+  for (const a of acoes) {
+    assert.equal(a.type, 'ApiConnection');
+    assert.equal(a.inputs.path, '/httprequest');
+    assert.match(a.inputs.host.connection.name, /\['visualstudioteamservices'\]/);
+    assert.equal(a.inputs.body.Method, 'POST');
+    assert.doesNotMatch(a.inputs.body.Uri, /^https?:/, 'o conector pede URI relativa ao projeto');
+  }
+  assert.match(acoes[0].inputs.body.Uri, /_apis\/wit\/workitems\/\$Product%20Backlog%20Item/);
+  assert.equal(acoes[0].inputs.body.Headers['Content-Type'], 'application/json-patch+json');
+  assert.doesNotMatch(ler('src', 'workflow.json'), /ManagedServiceIdentity/);
+  const bicep = ler('src', 'main.bicep');
+  assert.match(bicep, /'visualstudioteamservices'/);
+  assert.doesNotMatch(bicep, /SystemAssigned/);
 });

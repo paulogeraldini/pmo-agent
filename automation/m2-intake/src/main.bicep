@@ -1,6 +1,7 @@
 // M2 - Varredura do Teams cria cards no Backlog
 // Recursos: conexão do SharePoint Online (pasta do site da equipe onde o Claude deposita os arquivos)
-// + Logic App la-pmo-intake (plano Consumption, com identidade gerenciada para criar o card no Azure DevOps).
+// + conexão do Azure DevOps (autorizada pela conta do Paulo: os cards nascem em nome dele)
+// + Logic App la-pmo-intake (plano Consumption).
 
 @description('Região dos recursos. Padrão: a do resource group.')
 param location string = resourceGroup().location
@@ -26,6 +27,7 @@ param janelaMinutos int = 180
 
 param logicAppName string = 'la-pmo-intake'
 param connectionName string = 'sharepoint-pmo-intake'
+param devopsConnectionName string = 'devops-pmo-intake'
 
 var tags = {
   sistema: 'pmo-agent'
@@ -45,11 +47,22 @@ resource sharepoint 'Microsoft.Web/connections@2016-06-01' = {
   }
 }
 
+resource devops 'Microsoft.Web/connections@2016-06-01' = {
+  name: devopsConnectionName
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Azure DevOps - criação de cards da varredura do Teams (PMO)'
+    api: {
+      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'visualstudioteamservices')
+    }
+  }
+}
+
 resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
   name: logicAppName
   location: location
   tags: tags
-  identity: { type: 'SystemAssigned' }
   properties: {
     state: 'Enabled'
     definition: loadJsonContent('workflow.json')
@@ -60,6 +73,11 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
             connectionId: sharepoint.id
             connectionName: sharepoint.name
             id: sharepoint.properties.api.id
+          }
+          visualstudioteamservices: {
+            connectionId: devops.id
+            connectionName: devops.name
+            id: devops.properties.api.id
           }
         }
       }
@@ -75,5 +93,5 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
 }
 
 output logicAppId string = logicApp.id
-output principalId string = logicApp.identity.principalId
 output connectionId string = sharepoint.id
+output devopsConnectionId string = devops.id

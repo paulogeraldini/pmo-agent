@@ -157,18 +157,26 @@
                       "runAfter": {},
                       "actions": {
                         "Criar_card": {
-                          "type": "Http",
+                          "type": "ApiConnection",
                           "runAfter": {},
                           "inputs": {
-                            "method": "POST",
-                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                            "headers": {
-                              "Content-Type": "application/json-patch+json"
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                              }
                             },
-                            "body": "@items('Para_cada_item')?['patch']",
-                            "authentication": {
-                              "type": "ManagedServiceIdentity",
-                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            "method": "post",
+                            "path": "/httprequest",
+                            "queries": {
+                              "account": "@parameters('devopsOrg')"
+                            },
+                            "body": {
+                              "Method": "POST",
+                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                              "Headers": {
+                                "Content-Type": "application/json-patch+json"
+                              },
+                              "Body": "@{string(items('Para_cada_item')?['patch'])}"
                             }
                           }
                         }
@@ -184,18 +192,26 @@
                       },
                       "actions": {
                         "Criar_card_sem_area": {
-                          "type": "Http",
+                          "type": "ApiConnection",
                           "runAfter": {},
                           "inputs": {
-                            "method": "POST",
-                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                            "headers": {
-                              "Content-Type": "application/json-patch+json"
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                              }
                             },
-                            "body": "@items('Para_cada_item')?['patchSemArea']",
-                            "authentication": {
-                              "type": "ManagedServiceIdentity",
-                              "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                            "method": "post",
+                            "path": "/httprequest",
+                            "queries": {
+                              "account": "@parameters('devopsOrg')"
+                            },
+                            "body": {
+                              "Method": "POST",
+                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                              "Headers": {
+                                "Content-Type": "application/json-patch+json"
+                              },
+                              "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
                             }
                           }
                         }
@@ -239,20 +255,26 @@
                   "case": "comentario",
                   "actions": {
                     "Comentar_no_card": {
-                      "type": "Http",
+                      "type": "ApiConnection",
                       "runAfter": {},
                       "inputs": {
-                        "method": "POST",
-                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                        "headers": {
-                          "Content-Type": "application/json"
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/httprequest",
+                        "queries": {
+                          "account": "@parameters('devopsOrg')"
                         },
                         "body": {
-                          "text": "@items('Para_cada_item')?['comentario']"
-                        },
-                        "authentication": {
-                          "type": "ManagedServiceIdentity",
-                          "audience": "499b84ac-1321-427f-aa17-267ca6975798"
+                          "Method": "POST",
+                          "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                          "Headers": {
+                            "Content-Type": "application/json"
+                          },
+                          "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
                         }
                       }
                     },
