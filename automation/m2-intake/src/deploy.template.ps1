@@ -63,8 +63,9 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
 @@WORKFLOW_JSON@@
 '@
 
-Grava (Join-Path $WORKDIR 'main.bicep') @'
-@@MAIN_BICEP@@
+# Modelo ARM já compilado (do src/main.bicep): não depende de baixar o Bicep na máquina
+Grava (Join-Path $WORKDIR 'main.json') @'
+@@MAIN_JSON@@
 '@
 
 # ---------------------------------------------------------------------------
@@ -112,7 +113,7 @@ Grava $arqParametros ($parametros | ConvertTo-Json -Depth 6)
 
 $nomeDeploy = "pmo-m2-intake-" + (Get-Date -Format 'yyyyMMddHHmmss')
 $saidaJson = & az deployment group create --resource-group $RG --name $nomeDeploy `
-    --template-file (Join-Path $WORKDIR 'main.bicep') --parameters ('@' + $arqParametros) `
+    --template-file (Join-Path $WORKDIR 'main.json') --parameters ('@' + $arqParametros) `
     --query properties.outputs -o json
 if ($LASTEXITCODE -ne 0) { Falha "a criação dos recursos falhou (mensagem do Azure acima)" }
 $saida = ($saidaJson -join "`n") | ConvertFrom-Json

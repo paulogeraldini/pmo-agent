@@ -41,9 +41,10 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
 @@WORKFLOW_JSON@@
 __WORKFLOW__
 
-cat > "$WORKDIR/main.bicep" <<'__BICEP__'
-@@MAIN_BICEP@@
-__BICEP__
+# Modelo ARM já compilado (do src/main.bicep): não depende de baixar o Bicep na máquina
+cat > "$WORKDIR/main.json" <<'__MODELO__'
+@@MAIN_JSON@@
+__MODELO__
 
 # ---------------------------------------------------------------------------
 passo "1/5 Conferindo login, resource group e a chave da API"
@@ -67,7 +68,7 @@ passo "2/5 Criando a conexão do SharePoint e a Logic App $LA_NAME"
 SAIDA="$(az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m2-intake-$(date +%Y%m%d%H%M%S)" \
-  --template-file "$WORKDIR/main.bicep" \
+  --template-file "$WORKDIR/main.json" \
   --parameters intakeKey="$INTAKE_KEY" apiBase="$API_BASE" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
                siteSharePoint="$SITE_SHAREPOINT" pastaIntakeId="$PASTA_INTAKE_ID" logicAppName="$LA_NAME" connectionName="$CONN_NAME" \
