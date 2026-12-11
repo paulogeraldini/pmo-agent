@@ -39,7 +39,8 @@ $DEVOPS_RESOURCE = '499b84ac-1321-427f-aa17-267ca6975798'
 function Passo($t)  { Write-Host ""; Write-Host "==> $t" -ForegroundColor Blue }
 function Ok($t)     { Write-Host "    ok: $t" -ForegroundColor Green }
 function Aviso($t)  { Write-Host "    atenção: $t" -ForegroundColor Yellow }
-function Falha($t)  { Write-Host "    erro: $t" -ForegroundColor Red; exit 1 }
+# Falha lança uma exceção (tratada no fim do script): assim a janela do PowerShell nunca fecha antes de a mensagem ser lida
+function Falha($t)  { throw $t }
 
 # Grava texto em UTF-8 sem BOM (o az não aceita BOM em arquivos JSON)
 function Grava($caminho, $texto) { [IO.File]::WriteAllText($caminho, $texto, (New-Object Text.UTF8Encoding($false))) }
@@ -51,12 +52,12 @@ function AzCli {
     return $saida
 }
 
-if (-not (Get-Command az -ErrorAction SilentlyContinue)) { Falha "Azure CLI (az) não encontrado. Instale em https://aka.ms/installazurecliwindows e rode 'az login'." }
-
 $WORKDIR = Join-Path ([IO.Path]::GetTempPath()) ("pmo-m2-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $WORKDIR | Out-Null
 
 try {
+
+if (-not (Get-Command az -ErrorAction SilentlyContinue)) { Falha "Azure CLI (az) não encontrado. Instale em https://aka.ms/installazurecliwindows, feche e abra o PowerShell e rode 'az login'." }
 
 Grava (Join-Path $WORKDIR 'workflow.json') @'
 {
@@ -756,6 +757,12 @@ if ($STATUS -eq 'Succeeded') {
     Write-Host "Detalhe no portal: https://portal.azure.com/#@$TENANT_ID/resource$LA_ID/logicApp"
 }
 
+} catch {
+    Write-Host ""
+    Write-Host ("    erro: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Host "    Corrija o ponto acima e rode o script de novo (ele pode ser repetido sem problema)."
 } finally {
     Remove-Item -Recurse -Force $WORKDIR -ErrorAction SilentlyContinue
+    Write-Host ""
+    Read-Host "Pressione Enter para fechar" | Out-Null
 }

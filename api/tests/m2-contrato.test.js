@@ -97,3 +97,9 @@ test('os dois scripts de instalação usam os mesmos parâmetros e a mesma chave
   }
   assert.ok(ps.includes("'%252fShared Documents%252fPMO%252fintake'") && sh.includes('%252fShared Documents%252fPMO%252fintake'));
 });
+
+test('o script em PowerShell nunca fecha a janela sem mostrar o motivo', () => {
+  const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
+  assert.doesNotMatch(ps, /^\s*exit\b/m, 'exit fecha a janela do PowerShell; use throw');
+  assert.match(ps, /catch \{[\s\S]*erro: [\s\S]*finally \{[\s\S]*Read-Host "Pressione Enter para fechar"/);
+});
