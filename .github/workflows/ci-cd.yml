@@ -118,6 +118,7 @@ jobs:
   infra:
     name: infraestrutura
     needs: test
+    timeout-minutes: 30
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && vars.AZURE_CLIENT_ID != ''
     runs-on: ubuntu-latest
     steps:
@@ -129,12 +130,19 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Bicep em modo incremental (nunca apaga recurso)
         run: |
-          az deployment group create \
+          # O Azure recusa (Forbidden) regravar um domínio próprio já associado e a implantação
+          # fica presa tentando. Domínio que já existe sai do template; o modo Incremental o mantém.
+          DOMINIO="${{ vars.PMO_CUSTOM_DOMAIN }}"
+          if [ -n "$DOMINIO" ] && az staticwebapp hostname show -n "${{ vars.SWA_NAME }}" -g "${{ vars.AZURE_RG }}" --hostname "$DOMINIO" -o none 2>/dev/null; then
+            echo "Domínio $DOMINIO já associado; mantido como está."
+            DOMINIO=""
+          fi
+          timeout 20m az deployment group create \
             --resource-group "${{ vars.AZURE_RG }}" \
             --name "pmo-infra-${{ github.run_number }}" \
             --mode Incremental \
             --template-file infra/main.bicep \
-            --parameters swaName="${{ vars.SWA_NAME }}" customDomain="${{ vars.PMO_CUSTOM_DOMAIN }}" \
+            --parameters swaName="${{ vars.SWA_NAME }}" customDomain="$DOMINIO" \
             -o none
 
   deploy:
