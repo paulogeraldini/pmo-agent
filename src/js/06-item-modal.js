@@ -6,13 +6,13 @@ function openItem(id) {
   document.getElementById('m-title').textContent = item.title;
   document.getElementById('m-body').innerHTML = `
     <div class="modal-field"><strong>ID</strong> #${item.id}</div>
-    <div class="modal-field"><strong>Estado</strong> ${item.state}</div>
-    <div class="modal-field"><strong>Área</strong> ${item.areaShort || '—'}</div>
-    ${item.assignedTo ? `<div class="modal-field"><strong>Responsável</strong> ${item.assignedTo}</div>` : ''}
-    ${item.hours ? `<div class="modal-field"><strong>Estimativa</strong> ${item.hours}h</div>` : ''}
+    <div class="modal-field"><strong>Estado</strong> ${esc(item.state)}</div>
+    <div class="modal-field"><strong>Área</strong> ${esc(item.areaShort || '—')}</div>
+    ${item.assignedTo ? `<div class="modal-field"><strong>Responsável</strong> ${esc(item.assignedTo)}</div>` : ''}
+    ${item.hours ? `<div class="modal-field"><strong>Estimativa</strong> ${esc(item.hours)}h</div>` : ''}
     ${item.priority ? `<div class="modal-field"><strong>Prioridade</strong> ${priorityLabel(item.priority)}</div>` : ''}
-    ${item.tags.length ? `<div class="modal-field"><strong>Tags</strong><div class="modal-tags">${item.tags.map(t => `<span class="badge ${tagBadgeClass(t)}">${t}</span>`).join('')}</div></div>` : ''}
-    <a class="modal-link" href="${url}" target="_blank">↗ Abrir no Azure DevOps</a>
+    ${item.tags.length ? `<div class="modal-field"><strong>Tags</strong><div class="modal-tags">${item.tags.map(t => `<span class="badge ${tagBadgeClass(t)}">${esc(t)}</span>`).join('')}</div></div>` : ''}
+    <a class="modal-link" href="${esc(url)}" target="_blank" rel="noopener">↗ Abrir no Azure DevOps</a>
     <div class="modal-section">
       <div class="modal-section-title">Mover para</div>
       <div class="modal-moves">

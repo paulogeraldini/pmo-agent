@@ -23,7 +23,7 @@ function colIndex(s) {
   return 0;
 }
 function priorityBadge(p) { return {'1':'b-purple','2':'b-red','3':'b-amber','4':'b-green'}[String(p||'')] || 'b-gray'; }
-function priorityLabel(p) { return {'1':'crítica','2':'alta','3':'média','4':'baixa'}[String(p||'')] || String(p||''); }
+function priorityLabel(p) { return {'1':'crítica','2':'alta','3':'média','4':'baixa'}[String(p||'')] || esc(String(p||'')); }
 async function hdrs()  { return { 'Content-Type':'application/json', 'Authorization': await authHeader() }; }
 async function phdrs() { return { 'Content-Type':'application/json-patch+json', 'Authorization': await authHeader() }; }
 
@@ -46,6 +46,16 @@ function resolveAlias(name) {
   }
   return name.includes('@') ? name : null;
 }
+
+// ── ESCAPE (S1) ──────────────────────────────────────────
+// Todo texto vindo do DevOps, do Teams, da IA ou digitado pelo usuário passa por esc()
+// antes de entrar em innerHTML. jsArg() serve para argumentos de onclick="...".
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;');
+}
+function jsArg(v) { return esc(JSON.stringify(v)); }
 
 function setConnStatus(msg, type) {
   const el = document.getElementById('conn-status');

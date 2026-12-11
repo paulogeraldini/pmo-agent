@@ -218,8 +218,8 @@ function generatePDF() {
     <div class="log-item">
       <div class="log-dot" style="background:${COL_COLORS_HEX[m.toCol]||'#888'}"></div>
       <div class="log-info">
-        <div class="log-title">#${m.id} ${m.title}</div>
-        <div class="log-meta">${COLS[m.fromCol]||'?'} → <span style="color:${COL_COLORS_HEX[m.toCol]||'#888'};font-weight:600">${m.toColName}</span>${m.assignedTo?' · '+m.assignedTo.split(' ')[0]:''}${m.areaShort?' · '+m.areaShort:''}</div>
+        <div class="log-title">#${esc(m.id)} ${esc(m.title)}</div>
+        <div class="log-meta">${COLS[m.fromCol]||'?'} → <span style="color:${COL_COLORS_HEX[m.toCol]||'#888'};font-weight:600">${esc(m.toColName)}</span>${m.assignedTo?' · '+esc(m.assignedTo.split(' ')[0]):''}${m.areaShort?' · '+esc(m.areaShort):''}</div>
       </div>
       <div class="log-time">${new Date(m.ts).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} ${new Date(m.ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</div>
     </div>`).join('')}

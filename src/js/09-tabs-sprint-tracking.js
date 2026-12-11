@@ -11,7 +11,7 @@ function showTab(t) {
     btnSprint.classList.add('active');
     renderSprintDashboard();
     // Importação automática na primeira vez
-    if (cfg && cfg.pat) importHistoryFromDevOps(false);
+    if (cfg && cfg.org) importHistoryFromDevOps(false);
   } else {
     board.style.display = 'flex';
     sprint.style.display = 'none';

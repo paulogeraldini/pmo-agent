@@ -28,15 +28,35 @@ const readDir = (dir, ext) =>
     .map((f) => readFileSync(join(src, dir, f), 'utf8'))
     .join('');
 
+// Bibliotecas de terceiros embutidas no arquivo único (S1): versão exata travada no
+// package.json e hash conferido pelo npm via package-lock.json. Nada é carregado de CDN.
+const VENDOR = [
+  { file: 'node_modules/@azure/msal-browser/lib/msal-browser.min.js', header: '@azure/msal-browser v2.35.0' },
+];
+
+function vendor() {
+  return VENDOR.map(({ file, header }) => {
+    const path = join(root, file);
+    if (!existsSync(path)) throw new Error(`${file} não encontrado. Rode: npm ci`);
+    const code = readFileSync(path, 'utf8').replace(/\n\/\/# sourceMappingURL=.*$/m, '').trimEnd();
+    if (!code.slice(0, 200).includes(header)) throw new Error(`${file} não é a versão esperada (${header})`);
+    if (/<\/script/i.test(code)) throw new Error(`${file} contém "</script"`);
+    return code + '\n';
+  }).join('');
+}
+
 function build() {
   const template = readFileSync(join(src, 'index.html'), 'utf8');
-  for (const marker of ['<!-- @inline-css -->\n', '<!-- @inline-js -->\n']) {
+  for (const marker of ['<!-- @inline-vendor -->\n', '<!-- @inline-css -->\n', '<!-- @inline-js -->\n']) {
     if (template.split(marker).length !== 2) throw new Error(`marcador ausente ou repetido: ${marker.trim()}`);
   }
   const css = readDir('styles', '.css');
   const js = readDir('js', '.js');
-  if (js.includes('</script')) throw new Error('src/js contém "</script", o que quebraria o arquivo único');
-  return template.replace('<!-- @inline-css -->\n', () => css).replace('<!-- @inline-js -->\n', () => js);
+  if (/<\/script/i.test(js)) throw new Error('src/js contém "</script", o que quebraria o arquivo único');
+  return template
+    .replace('<!-- @inline-vendor -->\n', () => vendor())
+    .replace('<!-- @inline-css -->\n', () => css)
+    .replace('<!-- @inline-js -->\n', () => js);
 }
 
 const html = build();

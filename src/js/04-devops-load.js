@@ -140,7 +140,7 @@ async function loadBoard() {
     renderBoard();
   } catch(e) {
     document.getElementById('board').innerHTML =
-      `<div style="grid-column:1/-1;padding:20px;color:#f87171;font-size:13px">Erro ao carregar: ${e.message}</div>`;
+      `<div style="grid-column:1/-1;padding:20px;color:#f87171;font-size:13px">Erro ao carregar: ${esc(e.message)}</div>`;
   }
 }
 

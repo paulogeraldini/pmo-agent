@@ -1,16 +1,6 @@
 // ── INIT ─────────────────────────────────────────────────
-// Key storage helper - persiste no localStorage igual ao PAT
-function getKey() {
-  try { return localStorage.getItem('anthropic_key') || ''; } catch(e) { return ''; }
-}
-function saveKey(k) {
-  try { localStorage.setItem('anthropic_key', k); } catch(e) {}
-}
-// Chave da IA só é pedida no modo local/PAT. No modo time (Entra) fica no servidor.
-if (!USE_ENTRA && !getKey()) {
-  const key = prompt('Cole sua chave da API Anthropic (sk-ant-...):\n\nEssa chave ficará salva no dispositivo — não será necessário inserir novamente.');
-  if (key && key.startsWith('sk-ant-')) saveKey(key);
-}
+// S1: chaves de IA guardadas por versões antigas do board são apagadas do navegador.
+try { localStorage.removeItem('anthropic_key'); } catch(e) {}
 loadAliases();
 // Always ensure Gabriel alias exists
 aliases["Gabriel"] = "gabriel.preste@coopertec.com.br";
@@ -39,7 +29,7 @@ try {
     localStorage.setItem('devops_area_paths', JSON.stringify(areaPaths));
   }
 } catch(e) {}
-loadPAT();
+loadConnCfg();
 renderAliases();
-// No modo time, dispara o login do Entra ID (redireciona ao portal se ainda não logado).
-if (USE_ENTRA) { initAuth().catch(e => console.error('Falha no login Entra:', e)); }
+// Dispara o login do Entra ID (redireciona ao portal se ainda não logado).
+ensureAuth().catch(e => console.error('Falha no login Entra:', e));
