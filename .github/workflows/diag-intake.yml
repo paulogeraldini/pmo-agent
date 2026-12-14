@@ -16,6 +16,22 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Registro do intake (estado e motivo, sem conteúdo)
+        run: |
+          RG="${{ vars.AZURE_RG }}"
+          ST=$(az storage account list -g "$RG" --query "[?starts_with(name, 'stpmodados')].name | [0]" -o tsv)
+          KEY=$(az storage account keys list -n "$ST" -g "$RG" --query "[0].value" -o tsv); echo "::add-mask::$KEY"
+          az storage entity query --account-name "$ST" --account-key "$KEY" -t pmointake --filter "PartitionKey eq 'msg'" \
+            --select estado tentativas motivo cardId atualizadoEm --query "items[].[estado, tentativas, cardId, motivo]" -o table || true
+      - name: Detalhe do erro do config-aliases
+        run: |
+          az extension add -n application-insights -y >/dev/null 2>&1 || true
+          az monitor app-insights query -a appi-pmo-dados -g "${{ vars.AZURE_RG }}" --offset 4d --analytics-query \
+            "exceptions | where operation_Name == 'config-aliases' | project timestamp, inner = substring(innermostMessage, 0, 300), problem = problemId | take 4" \
+            --query "tables[0].rows" -o table || true
+          az monitor app-insights query -a appi-pmo-dados -g "${{ vars.AZURE_RG }}" --offset 4d --analytics-query \
+            "requests | where name has 'config' | summarize n = count() by name, resultCode | order by name" \
+            --query "tables[0].rows" -o table || true
       - name: Erros internos e chamadas 5xx
         run: |
           az extension add -n application-insights -y >/dev/null 2>&1 || true
