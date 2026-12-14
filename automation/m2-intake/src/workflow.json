@@ -2,10 +2,6 @@
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "$connections": {
-      "type": "Object",
-      "defaultValue": {}
-    },
     "apiBase": {
       "type": "String"
     },
@@ -27,6 +23,17 @@
     },
     "pastaIntakeId": {
       "type": "String"
+    },
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "cofreNome": {
+      "type": "String"
+    },
+    "segredoPat": {
+      "type": "String",
+      "defaultValue": "devops-pat"
     }
   },
   "triggers": {
@@ -42,7 +49,7 @@
     "Arquivos": {
       "type": "ApiConnection",
       "runAfter": {
-        "Variavel_falhas": [
+        "Ler_PAT": [
           "Succeeded"
         ]
       },
@@ -157,26 +164,22 @@
                       "runAfter": {},
                       "actions": {
                         "Criar_card": {
-                          "type": "ApiConnection",
+                          "type": "Http",
                           "runAfter": {},
                           "inputs": {
-                            "host": {
-                              "connection": {
-                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                              }
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json",
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                             },
-                            "method": "post",
-                            "path": "/httprequest",
-                            "queries": {
-                              "account": "@parameters('devopsOrg')"
-                            },
-                            "body": {
-                              "Method": "POST",
-                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                              "Headers": {
-                                "Content-Type": "application/json-patch+json"
-                              },
-                              "Body": "@{string(items('Para_cada_item')?['patch'])}"
+                            "body": "@items('Para_cada_item')?['patch']"
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
                             }
                           }
                         }
@@ -192,26 +195,22 @@
                       },
                       "actions": {
                         "Criar_card_sem_area": {
-                          "type": "ApiConnection",
+                          "type": "Http",
                           "runAfter": {},
                           "inputs": {
-                            "host": {
-                              "connection": {
-                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                              }
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json",
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                             },
-                            "method": "post",
-                            "path": "/httprequest",
-                            "queries": {
-                              "account": "@parameters('devopsOrg')"
-                            },
-                            "body": {
-                              "Method": "POST",
-                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                              "Headers": {
-                                "Content-Type": "application/json-patch+json"
-                              },
-                              "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
+                            "body": "@items('Para_cada_item')?['patchSemArea']"
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
                             }
                           }
                         }
@@ -255,26 +254,24 @@
                   "case": "comentario",
                   "actions": {
                     "Comentar_no_card": {
-                      "type": "ApiConnection",
+                      "type": "Http",
                       "runAfter": {},
                       "inputs": {
-                        "host": {
-                          "connection": {
-                            "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                          }
-                        },
-                        "method": "post",
-                        "path": "/httprequest",
-                        "queries": {
-                          "account": "@parameters('devopsOrg')"
+                        "method": "POST",
+                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                        "headers": {
+                          "Content-Type": "application/json",
+                          "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                         },
                         "body": {
-                          "Method": "POST",
-                          "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                          "Headers": {
-                            "Content-Type": "application/json"
-                          },
-                          "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
+                          "text": "@items('Para_cada_item')?['comentario']"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs"
+                          ]
                         }
                       }
                     },
@@ -490,6 +487,29 @@
               "message": "@{concat(string(variables('falhas')), ' demanda(s) não viraram card. Último motivo: ', variables('resultadoErro'))}"
             }
           }
+        }
+      }
+    },
+    "Ler_PAT": {
+      "type": "Http",
+      "runAfter": {
+        "Variavel_falhas": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "method": "GET",
+        "uri": "https://@{parameters('cofreNome')}.vault.azure.net/secrets/@{parameters('segredoPat')}?api-version=7.4",
+        "authentication": {
+          "type": "ManagedServiceIdentity",
+          "audience": "https://vault.azure.net"
+        }
+      },
+      "runtimeConfiguration": {
+        "secureData": {
+          "properties": [
+            "outputs"
+          ]
         }
       }
     }

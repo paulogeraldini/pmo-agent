@@ -1,7 +1,7 @@
 // M2 - Varredura do Teams cria cards no Backlog
 // Recursos: conexão do SharePoint Online (pasta do site da equipe onde o Claude deposita os arquivos)
-// + conexão do Azure DevOps (autorizada pela conta do Paulo: os cards nascem em nome dele)
-// + Logic App la-pmo-intake (plano Consumption).
+// + Key Vault com o PAT do Paulo (os cards nascem em nome dele; o PAT nunca passa pelo código nem pelo histórico)
+// + Logic App la-pmo-intake (plano Consumption, com identidade própria que só LÊ segredos do cofre).
 
 @description('Região dos recursos. Padrão: a do resource group.')
 param location string = resourceGroup().location
@@ -27,7 +27,16 @@ param janelaMinutos int = 180
 
 param logicAppName string = 'la-pmo-intake'
 param connectionName string = 'sharepoint-pmo-intake'
-param devopsConnectionName string = 'devops-pmo-intake'
+@description('Object id de quem instala (recebe permissão de gravar o PAT no cofre).')
+param instaladorPrincipalId string
+
+@description('Nome do segredo com o PAT do Azure DevOps.')
+param segredoPat string = 'devops-pat'
+
+// Nome do cofre é global: prefixo fixo + sufixo estável derivado do grupo de recursos (3 a 24 caracteres)
+var cofreNome = 'kv-pmo-${take(uniqueString(resourceGroup().id), 10)}'
+var papelLeitorSegredos = '4633458b-17de-408a-b874-0445c86b69e6'   // Key Vault Secrets User
+var papelGestorSegredos = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'   // Key Vault Secrets Officer
 
 var tags = {
   sistema: 'pmo-agent'
@@ -47,15 +56,16 @@ resource sharepoint 'Microsoft.Web/connections@2016-06-01' = {
   }
 }
 
-resource devops 'Microsoft.Web/connections@2016-06-01' = {
-  name: devopsConnectionName
+resource cofre 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: cofreNome
   location: location
   tags: tags
   properties: {
-    displayName: 'Azure DevOps - criação de cards da varredura do Teams (PMO)'
-    api: {
-      id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'visualstudioteamservices')
-    }
+    tenantId: subscription().tenantId
+    sku: { family: 'A', name: 'standard' }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 90
   }
 }
 
@@ -63,6 +73,7 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
   name: logicAppName
   location: location
   tags: tags
+  identity: { type: 'SystemAssigned' }
   properties: {
     state: 'Enabled'
     definition: loadJsonContent('workflow.json')
@@ -74,11 +85,6 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
             connectionName: sharepoint.name
             id: sharepoint.properties.api.id
           }
-          visualstudioteamservices: {
-            connectionId: devops.id
-            connectionName: devops.name
-            id: devops.properties.api.id
-          }
         }
       }
       apiBase: { value: apiBase }
@@ -87,6 +93,8 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
       devopsProject: { value: devopsProject }
       siteSharePoint: { value: siteSharePoint }
       pastaIntakeId: { value: pastaIntakeId }
+      cofreNome: { value: cofreNome }
+      segredoPat: { value: segredoPat }
       janelaMinutos: { value: janelaMinutos }
     }
   }
@@ -94,4 +102,26 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
 
 output logicAppId string = logicApp.id
 output connectionId string = sharepoint.id
-output devopsConnectionId string = devops.id
+output cofreNome string = cofre.name
+output principalId string = logicApp.identity.principalId
+
+// A Logic App só lê segredos; quem instala pode gravar o PAT
+resource leitorLogicApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(cofre.id, logicApp.id, papelLeitorSegredos)
+  scope: cofre
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', papelLeitorSegredos)
+    principalId: logicApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource gestorInstalador 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(cofre.id, instaladorPrincipalId, papelGestorSegredos)
+  scope: cofre
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', papelGestorSegredos)
+    principalId: instaladorPrincipalId
+    principalType: 'User'
+  }
+}
