@@ -54,3 +54,4 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - A fonte das conversas varridas é `automation/m2-intake/src/fontes.md`; o prompt e o `deploy-m2.sh` são gerados por `build.sh` e commitados.
 - A Logic App só cria card e comentário; não há (nem deve haver) rota ou ação que apague card, mensagem registrada ou arquivo.
 - Card criado pela M2 não leva CPF, dado de cliente nem credencial.
+- A Logic App da M2 cria cards com o PAT do Paulo, lido do Key Vault pela identidade dela (só leitura de segredos). Ações que tocam o PAT usam `secureData`; o PAT nunca vai para código, log, arquivo commitado nem mensagem.

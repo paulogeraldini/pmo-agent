@@ -7,10 +7,11 @@
 #
 # O que o script faz, nesta ordem:
 #   1. Cria (ou reaproveita) a chave INTAKE_KEY no Static Web Apps, que a API usa para aceitar só a Logic App
-#   2. Cria as conexões do SharePoint e do Azure DevOps e a Logic App la-pmo-intake no RG-BI-CooperTec
-#   3. Pede a autorização manual de cada conexão no portal, só das que ainda não estão autorizadas (o script espera)
-#   4. Roda a Logic App uma vez e mostra o resultado de cada passo
-# Os cards são criados em nome da conta que autorizar a conexão do Azure DevOps.
+#   2. Cria o cofre de chaves (Key Vault), a conexão do SharePoint e a Logic App la-pmo-intake no RG-BI-CooperTec
+#   3. Pede a autorização manual da conexão do SharePoint no portal, se ainda não estiver autorizada
+#   4. Pede o seu PAT do Azure DevOps (sem mostrar na tela), testa e grava no cofre; se já estiver lá, pode manter
+#   5. Roda a Logic App uma vez e mostra o resultado de cada passo
+# Os cards são criados em nome do dono do PAT. O PAT fica só no cofre: nem o script nem o histórico da Logic App o mostram.
 #
 # Pode ser rodado de novo sem problema. Arquivo gerado por automation/m2-intake/build.sh: edite src/.
 # ---------------------------------------------------------------------------
@@ -25,7 +26,7 @@ SITE_SHAREPOINT="${SITE_SHAREPOINT:-https://coopercard1.sharepoint.com/sites/Coo
 PASTA_INTAKE_ID="${PASTA_INTAKE_ID:-%252fShared Documents%252fPMO%252fintake}"
 LA_NAME="la-pmo-intake"
 CONN_NAME="sharepoint-pmo-intake"
-DEVOPS_CONN="devops-pmo-intake"
+SEGREDO_PAT="devops-pat"
 TRIGGER_NAME="Recorrencia"
 
 passo() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
@@ -41,10 +42,6 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
   "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "$connections": {
-      "type": "Object",
-      "defaultValue": {}
-    },
     "apiBase": {
       "type": "String"
     },
@@ -66,6 +63,17 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
     },
     "pastaIntakeId": {
       "type": "String"
+    },
+    "$connections": {
+      "type": "Object",
+      "defaultValue": {}
+    },
+    "cofreNome": {
+      "type": "String"
+    },
+    "segredoPat": {
+      "type": "String",
+      "defaultValue": "devops-pat"
     }
   },
   "triggers": {
@@ -81,7 +89,7 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
     "Arquivos": {
       "type": "ApiConnection",
       "runAfter": {
-        "Variavel_falhas": [
+        "Ler_PAT": [
           "Succeeded"
         ]
       },
@@ -196,26 +204,22 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
                       "runAfter": {},
                       "actions": {
                         "Criar_card": {
-                          "type": "ApiConnection",
+                          "type": "Http",
                           "runAfter": {},
                           "inputs": {
-                            "host": {
-                              "connection": {
-                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                              }
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json",
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                             },
-                            "method": "post",
-                            "path": "/httprequest",
-                            "queries": {
-                              "account": "@parameters('devopsOrg')"
-                            },
-                            "body": {
-                              "Method": "POST",
-                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                              "Headers": {
-                                "Content-Type": "application/json-patch+json"
-                              },
-                              "Body": "@{string(items('Para_cada_item')?['patch'])}"
+                            "body": "@items('Para_cada_item')?['patch']"
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
                             }
                           }
                         }
@@ -231,26 +235,22 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
                       },
                       "actions": {
                         "Criar_card_sem_area": {
-                          "type": "ApiConnection",
+                          "type": "Http",
                           "runAfter": {},
                           "inputs": {
-                            "host": {
-                              "connection": {
-                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                              }
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                            "headers": {
+                              "Content-Type": "application/json-patch+json",
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                             },
-                            "method": "post",
-                            "path": "/httprequest",
-                            "queries": {
-                              "account": "@parameters('devopsOrg')"
-                            },
-                            "body": {
-                              "Method": "POST",
-                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                              "Headers": {
-                                "Content-Type": "application/json-patch+json"
-                              },
-                              "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
+                            "body": "@items('Para_cada_item')?['patchSemArea']"
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
                             }
                           }
                         }
@@ -294,26 +294,24 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
                   "case": "comentario",
                   "actions": {
                     "Comentar_no_card": {
-                      "type": "ApiConnection",
+                      "type": "Http",
                       "runAfter": {},
                       "inputs": {
-                        "host": {
-                          "connection": {
-                            "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                          }
-                        },
-                        "method": "post",
-                        "path": "/httprequest",
-                        "queries": {
-                          "account": "@parameters('devopsOrg')"
+                        "method": "POST",
+                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                        "headers": {
+                          "Content-Type": "application/json",
+                          "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                         },
                         "body": {
-                          "Method": "POST",
-                          "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                          "Headers": {
-                            "Content-Type": "application/json"
-                          },
-                          "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
+                          "text": "@items('Para_cada_item')?['comentario']"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs"
+                          ]
                         }
                       }
                     },
@@ -531,6 +529,29 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
           }
         }
       }
+    },
+    "Ler_PAT": {
+      "type": "Http",
+      "runAfter": {
+        "Variavel_falhas": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "method": "GET",
+        "uri": "https://@{parameters('cofreNome')}.vault.azure.net/secrets/@{parameters('segredoPat')}?api-version=7.4",
+        "authentication": {
+          "type": "ManagedServiceIdentity",
+          "audience": "https://vault.azure.net"
+        }
+      },
+      "runtimeConfiguration": {
+        "secureData": {
+          "properties": [
+            "outputs"
+          ]
+        }
+      }
     }
   },
   "outputs": {}
@@ -546,7 +567,7 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "10655126485916161436"
+      "templateHash": "7029412106641119160"
     }
   },
   "parameters": {
@@ -607,9 +628,18 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
       "type": "string",
       "defaultValue": "sharepoint-pmo-intake"
     },
-    "devopsConnectionName": {
+    "instaladorPrincipalId": {
       "type": "string",
-      "defaultValue": "devops-pmo-intake"
+      "metadata": {
+        "description": "Object id de quem instala (recebe permissão de gravar o PAT no cofre)."
+      }
+    },
+    "segredoPat": {
+      "type": "string",
+      "defaultValue": "devops-pat",
+      "metadata": {
+        "description": "Nome do segredo com o PAT do Azure DevOps."
+      }
     }
   },
   "variables": {
@@ -617,10 +647,6 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
       "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
       "contentVersion": "1.0.0.0",
       "parameters": {
-        "$connections": {
-          "type": "Object",
-          "defaultValue": {}
-        },
         "apiBase": {
           "type": "String"
         },
@@ -642,6 +668,17 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
         },
         "pastaIntakeId": {
           "type": "String"
+        },
+        "$connections": {
+          "type": "Object",
+          "defaultValue": {}
+        },
+        "cofreNome": {
+          "type": "String"
+        },
+        "segredoPat": {
+          "type": "String",
+          "defaultValue": "devops-pat"
         }
       },
       "triggers": {
@@ -657,7 +694,7 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
         "Arquivos": {
           "type": "ApiConnection",
           "runAfter": {
-            "Variavel_falhas": [
+            "Ler_PAT": [
               "Succeeded"
             ]
           },
@@ -772,26 +809,22 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
                           "runAfter": {},
                           "actions": {
                             "Criar_card": {
-                              "type": "ApiConnection",
+                              "type": "Http",
                               "runAfter": {},
                               "inputs": {
-                                "host": {
-                                  "connection": {
-                                    "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                                  }
+                                "method": "POST",
+                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                                "headers": {
+                                  "Content-Type": "application/json-patch+json",
+                                  "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                                 },
-                                "method": "post",
-                                "path": "/httprequest",
-                                "queries": {
-                                  "account": "@parameters('devopsOrg')"
-                                },
-                                "body": {
-                                  "Method": "POST",
-                                  "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                                  "Headers": {
-                                    "Content-Type": "application/json-patch+json"
-                                  },
-                                  "Body": "@{string(items('Para_cada_item')?['patch'])}"
+                                "body": "@items('Para_cada_item')?['patch']"
+                              },
+                              "runtimeConfiguration": {
+                                "secureData": {
+                                  "properties": [
+                                    "inputs"
+                                  ]
                                 }
                               }
                             }
@@ -807,26 +840,22 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
                           },
                           "actions": {
                             "Criar_card_sem_area": {
-                              "type": "ApiConnection",
+                              "type": "Http",
                               "runAfter": {},
                               "inputs": {
-                                "host": {
-                                  "connection": {
-                                    "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                                  }
+                                "method": "POST",
+                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
+                                "headers": {
+                                  "Content-Type": "application/json-patch+json",
+                                  "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                                 },
-                                "method": "post",
-                                "path": "/httprequest",
-                                "queries": {
-                                  "account": "@parameters('devopsOrg')"
-                                },
-                                "body": {
-                                  "Method": "POST",
-                                  "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workitems/$Product%20Backlog%20Item?api-version=7.0",
-                                  "Headers": {
-                                    "Content-Type": "application/json-patch+json"
-                                  },
-                                  "Body": "@{string(items('Para_cada_item')?['patchSemArea'])}"
+                                "body": "@items('Para_cada_item')?['patchSemArea']"
+                              },
+                              "runtimeConfiguration": {
+                                "secureData": {
+                                  "properties": [
+                                    "inputs"
+                                  ]
                                 }
                               }
                             }
@@ -870,26 +899,24 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
                       "case": "comentario",
                       "actions": {
                         "Comentar_no_card": {
-                          "type": "ApiConnection",
+                          "type": "Http",
                           "runAfter": {},
                           "inputs": {
-                            "host": {
-                              "connection": {
-                                "name": "@parameters('$connections')['visualstudioteamservices']['connectionId']"
-                              }
-                            },
-                            "method": "post",
-                            "path": "/httprequest",
-                            "queries": {
-                              "account": "@parameters('devopsOrg')"
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                            "headers": {
+                              "Content-Type": "application/json",
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
                             },
                             "body": {
-                              "Method": "POST",
-                              "Uri": "@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
-                              "Headers": {
-                                "Content-Type": "application/json"
-                              },
-                              "Body": "@{string(setProperty(json('{}'), 'text', items('Para_cada_item')?['comentario']))}"
+                              "text": "@items('Para_cada_item')?['comentario']"
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
                             }
                           }
                         },
@@ -1107,10 +1134,36 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
               }
             }
           }
+        },
+        "Ler_PAT": {
+          "type": "Http",
+          "runAfter": {
+            "Variavel_falhas": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "method": "GET",
+            "uri": "https://@{parameters('cofreNome')}.vault.azure.net/secrets/@{parameters('segredoPat')}?api-version=7.4",
+            "authentication": {
+              "type": "ManagedServiceIdentity",
+              "audience": "https://vault.azure.net"
+            }
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "outputs"
+              ]
+            }
+          }
         }
       },
       "outputs": {}
     },
+    "cofreNome": "[format('kv-pmo-{0}', take(uniqueString(resourceGroup().id), 10))]",
+    "papelLeitorSegredos": "4633458b-17de-408a-b874-0445c86b69e6",
+    "papelGestorSegredos": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
     "tags": {
       "sistema": "pmo-agent",
       "item": "M2",
@@ -1132,16 +1185,20 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
       }
     },
     {
-      "type": "Microsoft.Web/connections",
-      "apiVersion": "2016-06-01",
-      "name": "[parameters('devopsConnectionName')]",
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[variables('cofreNome')]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
       "properties": {
-        "displayName": "Azure DevOps - criação de cards da varredura do Teams (PMO)",
-        "api": {
-          "id": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', parameters('location'), 'visualstudioteamservices')]"
-        }
+        "tenantId": "[subscription().tenantId]",
+        "sku": {
+          "family": "A",
+          "name": "standard"
+        },
+        "enableRbacAuthorization": true,
+        "enableSoftDelete": true,
+        "softDeleteRetentionInDays": 90
       }
     },
     {
@@ -1150,6 +1207,9 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
       "name": "[parameters('logicAppName')]",
       "location": "[parameters('location')]",
       "tags": "[variables('tags')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
       "properties": {
         "state": "Enabled",
         "definition": "[variables('$fxv#0')]",
@@ -1160,11 +1220,6 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
                 "connectionId": "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]",
                 "connectionName": "[parameters('connectionName')]",
                 "id": "[reference(resourceId('Microsoft.Web/connections', parameters('connectionName')), '2016-06-01').api.id]"
-              },
-              "visualstudioteamservices": {
-                "connectionId": "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]",
-                "connectionName": "[parameters('devopsConnectionName')]",
-                "id": "[reference(resourceId('Microsoft.Web/connections', parameters('devopsConnectionName')), '2016-06-01').api.id]"
               }
             }
           },
@@ -1186,14 +1241,48 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
           "pastaIntakeId": {
             "value": "[parameters('pastaIntakeId')]"
           },
+          "cofreNome": {
+            "value": "[variables('cofreNome')]"
+          },
+          "segredoPat": {
+            "value": "[parameters('segredoPat')]"
+          },
           "janelaMinutos": {
             "value": "[parameters('janelaMinutos')]"
           }
         }
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]",
         "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('cofreNome'))]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('cofreNome')), resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), variables('papelLeitorSegredos'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('papelLeitorSegredos'))]",
+        "principalId": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', variables('cofreNome'))]",
+        "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('cofreNome'))]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', variables('cofreNome')), parameters('instaladorPrincipalId'), variables('papelGestorSegredos'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('papelGestorSegredos'))]",
+        "principalId": "[parameters('instaladorPrincipalId')]",
+        "principalType": "User"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', variables('cofreNome'))]"
       ]
     }
   ],
@@ -1206,16 +1295,20 @@ cat > "$WORKDIR/main.json" <<'__MODELO__'
       "type": "string",
       "value": "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]"
     },
-    "devopsConnectionId": {
+    "cofreNome": {
       "type": "string",
-      "value": "[resourceId('Microsoft.Web/connections', parameters('devopsConnectionName'))]"
+      "value": "[variables('cofreNome')]"
+    },
+    "principalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'full').identity.principalId]"
     }
   }
 }
 __MODELO__
 
 # ---------------------------------------------------------------------------
-passo "1/4 Conferindo login, resource group e a chave da API"
+passo "1/5 Conferindo login, resource group e a chave da API"
 SUB_NAME="$(az account show --query name -o tsv 2>/dev/null)" || falha "faça 'az login' primeiro"
 TENANT_ID="$(az account show --query tenantId -o tsv)"
 az group show -n "$RG" -o none 2>/dev/null || falha "resource group $RG não encontrado na assinatura $SUB_NAME"
@@ -1230,47 +1323,70 @@ else
   ok "chave INTAKE_KEY já existe no $SWA_NAME; reaproveitada"
 fi
 CONTA="$(az account show --query user.name -o tsv)"
+INSTALADOR_ID="$(az ad signed-in-user show --query id -o tsv)" || falha "não consegui ler o seu id no Entra; rode az login de novo"
 ok "conta do az login: $CONTA | assinatura: $SUB_NAME | resource group: $RG"
 
 # ---------------------------------------------------------------------------
-passo "2/4 Criando as conexões (SharePoint e Azure DevOps) e a Logic App $LA_NAME"
+passo "2/5 Criando o cofre de chaves, a conexão do SharePoint e a Logic App $LA_NAME"
 SAIDA="$(az deployment group create \
   --resource-group "$RG" \
   --name "pmo-m2-intake-$(date +%Y%m%d%H%M%S)" \
   --template-file "$WORKDIR/main.json" \
   --parameters intakeKey="$INTAKE_KEY" apiBase="$API_BASE" \
                devopsOrg="$DEVOPS_ORG" devopsProject="$DEVOPS_PROJECT" \
-               siteSharePoint="$SITE_SHAREPOINT" pastaIntakeId="$PASTA_INTAKE_ID" logicAppName="$LA_NAME" connectionName="$CONN_NAME" devopsConnectionName="$DEVOPS_CONN" \
+               siteSharePoint="$SITE_SHAREPOINT" pastaIntakeId="$PASTA_INTAKE_ID" logicAppName="$LA_NAME" connectionName="$CONN_NAME" instaladorPrincipalId="$INSTALADOR_ID" segredoPat="$SEGREDO_PAT" \
   --query properties.outputs -o json)"
 LA_ID="$(echo "$SAIDA" | jq -r .logicAppId.value)"
 CONN_ID="$(echo "$SAIDA" | jq -r .connectionId.value)"
-DEVOPS_CONN_ID="$(echo "$SAIDA" | jq -r .devopsConnectionId.value)"
-ok "Logic App e conexões criadas"
+COFRE="$(echo "$SAIDA" | jq -r .cofreNome.value)"
+ok "Logic App, conexão e cofre $COFRE criados"
 
 # ---------------------------------------------------------------------------
-passo "3/4 Autorizando as conexões (passo manual, só na primeira vez)"
+passo "3/5 Autorizando a conexão do SharePoint (passo manual, só na primeira vez)"
 status_conexao() { az resource show --ids "$1" --query "properties.overallStatus" -o tsv 2>/dev/null || echo "Desconhecido"; }
-autorizar() {
-  local id="$1" nome="$2" conta="$3"
-  if [ "$(status_conexao "$id")" = "Connected" ]; then ok "conexão $nome já autorizada"; return; fi
-  echo "    Abra o link abaixo, clique em 'Autorizar', entre com $conta e depois em 'Salvar':"
+if [ "$(status_conexao "$CONN_ID")" != "Connected" ]; then
+  echo "    Abra o link abaixo, clique em 'Autorizar', entre com a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI) e depois em 'Salvar':"
   echo
-  echo "    https://portal.azure.com/#@${TENANT_ID}/resource${id}/edit"
+  echo "    https://portal.azure.com/#@${TENANT_ID}/resource${CONN_ID}/edit"
   echo
-  until [ "$(status_conexao "$id")" = "Connected" ]; do
+  until [ "$(status_conexao "$CONN_ID")" = "Connected" ]; do
     read -r -p "    Pressione Enter depois de salvar a autorização... " _
-    [ "$(status_conexao "$id")" = "Connected" ] || echo "    Ainda não aparece como conectada. Confira se clicou em Salvar."
+    [ "$(status_conexao "$CONN_ID")" = "Connected" ] || echo "    Ainda não aparece como conectada. Confira se clicou em Salvar."
   done
-  ok "conexão $nome autorizada"
-}
-autorizar "$CONN_ID" "do SharePoint" "a sua conta Coopertec (que tenha acesso ao site CooperTec-DadoseBI)"
-autorizar "$DEVOPS_CONN_ID" "do Azure DevOps" "a sua conta Coopertec (os cards serão criados em nome dela)"
+fi
+ok "conexão do SharePoint autorizada"
 
 # ---------------------------------------------------------------------------
-passo "4/4 Rodando a Logic App uma vez"
+passo "4/5 Guardando o seu PAT do Azure DevOps no cofre $COFRE"
+GRAVAR=1
+if az keyvault secret show --vault-name "$COFRE" -n "$SEGREDO_PAT" --query id -o tsv >/dev/null 2>&1; then
+  read -r -p "    Já existe um PAT no cofre. Enter para manter, ou digite T para trocar: " R
+  if [ "${R^^}" != "T" ]; then GRAVAR=0; ok "PAT mantido"; fi
+fi
+if [ "$GRAVAR" = 1 ]; then
+  echo "    Cole o PAT (ele não aparece na tela). Permissão necessária: Work Items - Read & write."
+  read -r -s -p "    PAT: " PAT; echo
+  [ -n "$PAT" ] || falha "PAT vazio"
+  CODIGO="$(curl -s -o "$WORKDIR/proj.json" -w '%{http_code}' -u ":$PAT" "https://dev.azure.com/${DEVOPS_ORG}/_apis/projects?api-version=7.1")"
+  [ "$CODIGO" = 200 ] || falha "o DevOps recusou o PAT (HTTP $CODIGO; confira se não venceu e se é da organização $DEVOPS_ORG)"
+  jq -e --arg p "$DEVOPS_PROJECT" '.value[] | select(.name == $p)' "$WORKDIR/proj.json" >/dev/null || falha "o PAT funciona, mas não enxerga o projeto $DEVOPS_PROJECT"
+  ok "PAT aceito pelo DevOps"
+  ( umask 077; printf '%s' "$PAT" > "$WORKDIR/pat.txt" ); unset PAT
+  GRAVOU=0
+  for i in $(seq 1 12); do
+    if az keyvault secret set --vault-name "$COFRE" -n "$SEGREDO_PAT" --file "$WORKDIR/pat.txt" --encoding utf-8 --content-type "PAT Azure DevOps (M2)" -o none 2>/dev/null; then GRAVOU=1; break; fi
+    echo "    aguardando a permissão no cofre valer ($i/12)..."; sleep 15
+  done
+  rm -f "$WORKDIR/pat.txt"
+  [ "$GRAVOU" = 1 ] || falha "não consegui gravar o PAT no cofre $COFRE (rode o script de novo em alguns minutos)"
+  ok "PAT gravado no cofre (não aparece no histórico da Logic App)"
+fi
+
+# ---------------------------------------------------------------------------
+passo "5/5 Rodando a Logic App uma vez"
 az rest --method post \
   --url "https://management.azure.com${LA_ID}/triggers/${TRIGGER_NAME}/run?api-version=2016-06-01" -o none
-sleep 25
+sleep 40
 RUN_ID="$(az rest --method get --url "https://management.azure.com${LA_ID}/runs?api-version=2016-06-01&\$top=1" --query 'value[0].name' -o tsv)"
 STATUS="$(az rest --method get --url "https://management.azure.com${LA_ID}/runs/${RUN_ID}?api-version=2016-06-01" --query 'properties.status' -o tsv)"
 echo "    Resultado de cada passo:"

@@ -91,7 +91,7 @@ test('o script em PowerShell embute a Logic App e o Bicep atuais, com BOM para a
 test('os dois scripts de instalação usam os mesmos parâmetros e a mesma chave', () => {
   const sh = ler('deploy-m2.sh');
   const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
-  for (const t of ['INTAKE_KEY', 'sharepoint-pmo-intake', 'la-pmo-intake', 'CooperTec-DadoseBI', 'devops-pmo-intake', 'Recorrencia']) {
+  for (const t of ['INTAKE_KEY', 'sharepoint-pmo-intake', 'la-pmo-intake', 'CooperTec-DadoseBI', 'devops-pat', 'keyvault secret set', 'Recorrencia']) {
     assert.ok(sh.includes(t), `sh sem ${t}`);
     assert.ok(ps.includes(t), `ps1 sem ${t}`);
   }
@@ -107,7 +107,7 @@ test('o script em PowerShell nunca fecha a janela sem mostrar o motivo', () => {
 test('os scripts levam o modelo ARM compilado e não dependem de baixar o Bicep', () => {
   const modelo = JSON.parse(ler('src', 'main.json'));
   const recursos = modelo.resources.map((r) => r.type);
-  assert.deepEqual(recursos.sort(), ['Microsoft.Logic/workflows', 'Microsoft.Web/connections', 'Microsoft.Web/connections']);
+  assert.deepEqual(recursos.sort(), ['Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments', 'Microsoft.KeyVault/vaults', 'Microsoft.Logic/workflows', 'Microsoft.Web/connections']);
   // a Logic App do modelo é a mesma definição de src/workflow.json (main.json em dia com o Bicep)
   const la = modelo.resources.find((r) => r.type === 'Microsoft.Logic/workflows');
   // o Bicep guarda o arquivo carregado (loadJsonContent) numa variável do modelo
@@ -153,8 +153,12 @@ test('Logic App: a lista de arquivos do SharePoint é usada direto (vem como lis
   assert.doesNotMatch(ler('src', 'workflow.json'), /body\('Arquivos'\)\?\['value'\]/);
 });
 
-test('Logic App cria card e comentário pelo conector do Azure DevOps (conta de quem autorizou), sem identidade gerenciada', () => {
+test('Logic App cria card e comentário com o PAT lido do Key Vault, sem expor o PAT no histórico', () => {
   const def = JSON.parse(ler('src', 'workflow.json'));
+  const ler_pat = def.actions.Ler_PAT;
+  assert.equal(ler_pat.inputs.authentication.type, 'ManagedServiceIdentity');
+  assert.equal(ler_pat.inputs.authentication.audience, 'https://vault.azure.net');
+  assert.ok(ler_pat.runtimeConfiguration.secureData.properties.includes('outputs'), 'o PAT não pode aparecer na saída');
   const item = def.actions.Para_cada_arquivo.actions.Para_cada_item.actions.Processar;
   const acoes = [
     item.cases.Nova.actions.Tentar_com_area.actions.Criar_card,
@@ -162,16 +166,25 @@ test('Logic App cria card e comentário pelo conector do Azure DevOps (conta de 
     item.cases.Comentario.actions.Comentar_no_card,
   ];
   for (const a of acoes) {
-    assert.equal(a.type, 'ApiConnection');
-    assert.equal(a.inputs.path, '/httprequest');
-    assert.match(a.inputs.host.connection.name, /\['visualstudioteamservices'\]/);
-    assert.equal(a.inputs.body.Method, 'POST');
-    assert.doesNotMatch(a.inputs.body.Uri, /^https?:/, 'o conector pede URI relativa ao projeto');
+    assert.equal(a.type, 'Http');
+    assert.match(a.inputs.uri, /^https:\/\/dev\.azure\.com\//);
+    assert.match(a.inputs.headers.Authorization, /body\('Ler_PAT'\)/);
+    assert.ok(a.runtimeConfiguration.secureData.properties.includes('inputs'), 'o cabeçalho com o PAT não pode aparecer na entrada');
   }
-  assert.match(acoes[0].inputs.body.Uri, /_apis\/wit\/workitems\/\$Product%20Backlog%20Item/);
-  assert.equal(acoes[0].inputs.body.Headers['Content-Type'], 'application/json-patch+json');
-  assert.doesNotMatch(ler('src', 'workflow.json'), /ManagedServiceIdentity/);
+  const txt = ler('src', 'workflow.json');
+  assert.doesNotMatch(txt, /visualstudioteamservices|\/httprequest/);
   const bicep = ler('src', 'main.bicep');
-  assert.match(bicep, /'visualstudioteamservices'/);
-  assert.doesNotMatch(bicep, /SystemAssigned/);
+  assert.match(bicep, /enableRbacAuthorization: true/);
+  assert.match(bicep, /SystemAssigned/);
+  assert.match(bicep, /4633458b-17de-408a-b874-0445c86b69e6/, 'a Logic App só lê segredos (Key Vault Secrets User)');
+});
+
+test('os instaladores pedem o PAT sem mostrar na tela e não o deixam em disco', () => {
+  const ps = fs.readFileSync(path.join(RAIZ, 'deploy-m2.ps1'), 'utf8');
+  const sh = ler('deploy-m2.sh');
+  assert.match(ps, /Read-Host "    PAT" -AsSecureString/);
+  assert.match(ps, /Remove-Item -Force \$arqPat/);
+  assert.match(sh, /read -r -s -p "    PAT: " PAT/);
+  assert.match(sh, /rm -f "\$WORKDIR\/pat.txt"/);
+  for (const t of [ps, sh]) assert.doesNotMatch(t, /(Write-Host|echo)[^\n]*\$(pat|PAT)\b/, 'o PAT nunca é impresso');
 });
