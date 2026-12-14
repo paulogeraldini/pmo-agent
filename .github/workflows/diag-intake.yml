@@ -1,0 +1,38 @@
+# Diagnóstico temporário (não mesclar): lê no Application Insights os erros internos da API
+# dos últimos 4 dias. Só leitura; mostra rota e mensagem de erro, nada de conteúdo de conversa.
+name: diagnostico-intake
+on:
+  pull_request:
+    paths: ['.github/workflows/diag-intake.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  ler-erros:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Erros internos e chamadas 5xx
+        run: |
+          az extension add -n application-insights -y >/dev/null 2>&1 || true
+          AI="appi-pmo-dados"; RG="${{ vars.AZURE_RG }}"
+          echo "== traces de erro (rota e motivo)"
+          az monitor app-insights query -a "$AI" -g "$RG" --offset 4d --analytics-query \
+            "traces | where severityLevel >= 3 | where message has 'erro-interno' or message has 'health-falhou' | extend o = parse_json(message) | project timestamp, evento = tostring(o.evento), rota = tostring(o.rota), motivo = substring(tostring(o.motivo), 0, 400) | order by timestamp desc | take 30" \
+            --query "tables[0].rows" -o table || true
+          echo "== requisições 5xx por rota"
+          az monitor app-insights query -a "$AI" -g "$RG" --offset 4d --analytics-query \
+            "requests | where toint(resultCode) >= 500 | summarize n = count(), ultima = max(timestamp) by name, resultCode | order by ultima desc" \
+            --query "tables[0].rows" -o table || true
+          echo "== exceções"
+          az monitor app-insights query -a "$AI" -g "$RG" --offset 4d --analytics-query \
+            "exceptions | project timestamp, operation_Name, type, msg = substring(outerMessage, 0, 400) | order by timestamp desc | take 20" \
+            --query "tables[0].rows" -o table || true
+          echo "== chamadas às rotas de intake"
+          az monitor app-insights query -a "$AI" -g "$RG" --offset 4d --analytics-query \
+            "requests | where name has 'intake' | project timestamp, name, resultCode, duration | order by timestamp desc | take 20" \
+            --query "tables[0].rows" -o table || true
