@@ -6,7 +6,12 @@ const HOST_DO_BOARD = new URL(process.env.BASE_URL || 'http://localhost:4173').h
 
 // Isola o teste: só o próprio board responde; qualquer outro endereço é bloqueado
 // (a biblioteca de login vem do CDN e é substituída no modo demonstração).
-const isolar = (page) => page.route((url) => url.host !== HOST_DO_BOARD, (route) => route.abort());
+// A API do próprio board também não é chamada de verdade: nas prévias ela é a mesma da produção,
+// e uma página fechada no meio de uma chamada vira erro 500 no Application Insights e alerta falso no grupo.
+const isolar = async (page) => {
+  await page.route((url) => url.host !== HOST_DO_BOARD, (route) => route.abort());
+  await page.route('**/api/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"erro":"API desligada no teste"}' }));
+};
 
 async function abrirBoard(page, { antesDeConectar } = {}) {
   const erros = [];
