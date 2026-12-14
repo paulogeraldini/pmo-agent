@@ -187,7 +187,8 @@ resource alertaFluxo 'Microsoft.Insights/metricAlerts@2018-03-01' = [for (nome, 
     enabled: true
     scopes: [ fluxos[i].id ]
     evaluationFrequency: 'PT1M'
-    windowSize: 'PT5M'
+    // Janela de 15 min: uma Logic App que roda a cada 10 min e falha sempre gera UM aviso (e não aviso + normalização a cada ciclo)
+    windowSize: 'PT15M'
     autoMitigate: true
     criteria: {
       'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
