@@ -82,7 +82,7 @@ Pessoas das áreas aparecem nos chats; use as mensagens delas como contexto (ped
 | Gerência Dados e BI | 19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2 |
 | Dados e BI - Cargas | 19:b28e0a6c732444cb974b4049762d4233@thread.v2 |
 
-Se aparecer um chat novo chamado "Dados e BI - ...", inclua e avise o Paulo.
+No chat "Gerência Dados e BI", ignore os cards automáticos enviados por "Workflows" (avisos de card novo e alertas do PMO Agent). Se aparecer um chat novo chamado "Dados e BI - ...", inclua e avise no resumo.
 
 ## Chats de reunião por tema (varrer quando tiverem mensagens na semana)
 
