@@ -35,11 +35,51 @@ async function initAuth() {
   return acct;
 }
 
+// A renovação silenciosa usa um iframe escondido. Ela falha quando a sessão do SPA venceu (24h),
+// quando o navegador bloqueia cookies de terceiros ou quando a conta em cache mudou de nome
+// (troca de domínio para @coopercard em dez/2026). Nesses casos o MSAL devolve um BrowserAuthError
+// (ex.: monitor_window_timeout), não um InteractionRequiredAuthError, e o login precisa ser interativo.
+const ERROS_QUE_PEDEM_LOGIN = [
+  'monitor_window_timeout', 'interaction_required', 'login_required', 'consent_required',
+  'no_tokens_found', 'no_account_error', 'token_renewal_error', 'block_iframe_reload'
+];
+// Janela de login bloqueada pelo navegador: cai para o login por redirecionamento.
+const ERROS_DE_JANELA = ['popup_window_error', 'empty_window_error'];
+
+function _pedeLogin(e) {
+  if (typeof msal !== 'undefined' && msal.InteractionRequiredAuthError && e instanceof msal.InteractionRequiredAuthError) return true;
+  return ERROS_QUE_PEDEM_LOGIN.includes(e && e.errorCode);
+}
+
+// Várias chamadas pedem token ao mesmo tempo; só uma janela de login abre por vez.
+let loginInterativo = null;
+async function _loginInterativo(scopes) {
+  if (!loginInterativo) {
+    loginInterativo = (async () => {
+      try {
+        const res = await msalInstance.acquireTokenPopup({ scopes });
+        if (res && res.account) msalInstance.setActiveAccount(res.account);
+        return res;
+      } catch (e) {
+        if (!ERROS_DE_JANELA.includes(e && e.errorCode)) throw e;
+        await msalInstance.acquireTokenRedirect({ scopes });
+        throw new Error('abrindo o login da Coopertec; depois de entrar, clique em Conectar de novo');
+      }
+    })().finally(() => { loginInterativo = null; });
+  }
+  return loginInterativo;
+}
+
 async function getToken(scopes) {
-  const res = await msalInstance.acquireTokenSilent({ scopes }).catch((e) => {
-    if (e instanceof msal.InteractionRequiredAuthError) return msalInstance.acquireTokenPopup({ scopes });
-    throw e;
-  });
+  let res;
+  try {
+    res = await msalInstance.acquireTokenSilent({ scopes });
+  } catch (e) {
+    if (!_pedeLogin(e)) throw e;
+    await _loginInterativo(scopes);
+    // O login interativo pode ter sido para outro escopo; com a sessão renovada, o silencioso resolve.
+    res = await msalInstance.acquireTokenSilent({ scopes });
+  }
   return res.accessToken;
 }
 const getApiToken    = () => getToken(_apiScope());
