@@ -21,7 +21,7 @@ jobs:
           ST=$(az storage account list -g "$RG" --query "[?starts_with(name, 'stpmodados')].name | [0]" -o tsv)
           KEY=$(az storage account keys list -n "$ST" -g "$RG" --query "[0].value" -o tsv); echo "::add-mask::$KEY"
           az storage entity query --account-name "$ST" --account-key "$KEY" -t pmointake --filter "PartitionKey eq 'msg'" \
-            --query "items[].[estado, tentativas, cardId, substring(motivo || '', \`0\`, \`200\`)]" -o table || true
+            -o json | jq -r '.items[] | [.estado, (.tentativas|tostring), (.cardId|tostring), ((.motivo // "")[0:250])] | @tsv' || true
       - name: Última execução com falha da Logic App (nomes e status das ações, sem entradas/saídas)
         run: |
           RG="${{ vars.AZURE_RG }}"; LA=$(az resource show -g "$RG" -n la-pmo-intake --resource-type Microsoft.Logic/workflows --query id -o tsv)
@@ -29,3 +29,8 @@ jobs:
           echo "execução: $RUN"
           az rest --method get --url "https://management.azure.com$LA/runs/$RUN/actions?api-version=2016-06-01" \
             --query "value[?properties.status!='Skipped'].[name, properties.status, properties.code, properties.error.message]" -o table || true
+          echo "== resposta do DevOps ao Criar_card (status e mensagem, sem cabeçalhos)"
+          for A in Criar_card Criar_card_sem_area; do
+            LINK=$(az rest --method get --url "https://management.azure.com$LA/runs/$RUN/actions/$A?api-version=2016-06-01" --query "properties.outputsLink.uri" -o tsv)
+            [ -n "$LINK" ] && curl -s "$LINK" | jq -r --arg a "$A" '"\($a): HTTP \(.statusCode) - " + ((.body.message // (.body|tostring))[0:400])'
+          done
