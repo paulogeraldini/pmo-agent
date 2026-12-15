@@ -1334,10 +1334,13 @@ Passo "1/5 Conferindo login, resource group e a chave da API"
 $SUB_NAME = AzCli account show --query name -o tsv
 if (-not $SUB_NAME) { Falha "faça 'az login' primeiro (e 'az account set --subscription ...')" }
 $TENANT_ID = AzCli account show --query tenantId -o tsv
-AzCli group show -n $RG -o none | Out-Null
-if ($LASTEXITCODE -ne 0) { Falha "resource group $RG não encontrado na assinatura $SUB_NAME (confira o 'az account set')" }
-AzCli staticwebapp show -n $SWA_NAME -g $RG -o none | Out-Null
-if ($LASTEXITCODE -ne 0) { Falha "Static Web Apps $SWA_NAME não encontrado em $RG" }
+Write-Host "    conta: $(AzCli account show --query user.name -o tsv) | assinatura: $SUB_NAME"
+# Mostra a mensagem real do Azure quando uma verificação falha (antes ela ficava escondida)
+$arqErro1 = Join-Path $WORKDIR 'erro-passo1.txt'
+& az group show -n $RG -o none 2>$arqErro1
+if ($LASTEXITCODE -ne 0) { Falha ("resource group $RG não encontrado na assinatura $SUB_NAME. Azure: " + ((Get-Content $arqErro1 -Raw) -replace "\s+", ' ')) }
+& az staticwebapp show -n $SWA_NAME -g $RG -o none 2>$arqErro1
+if ($LASTEXITCODE -ne 0) { Falha ("não consegui ler o Static Web Apps $SWA_NAME em $RG. Azure: " + ((Get-Content $arqErro1 -Raw) -replace "\s+", ' ')) }
 
 $INTAKE_KEY = AzCli staticwebapp appsettings list -n $SWA_NAME -g $RG --query 'properties.INTAKE_KEY' -o tsv
 if ([string]::IsNullOrWhiteSpace($INTAKE_KEY) -or $INTAKE_KEY -eq 'null' -or $INTAKE_KEY -eq 'None') {
