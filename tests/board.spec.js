@@ -93,3 +93,23 @@ test('sem ?demo=1 o board não ativa dados fictícios', async ({ page }) => {
   await expect(page.locator('#demo-banner')).toHaveCount(0);
   expect(await page.evaluate(() => typeof window.__pmoDemo)).toBe('undefined');
 });
+
+test('apelido com o domínio antigo (@coopertec) atribui o card no domínio novo (@coopercard)', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  const r = await page.evaluate(() => {
+    aliases['Ana Antiga'] = 'ana.antiga@coopertec.com.br';
+    return {
+      antigo: resolveAlias('Ana Antiga'),
+      padrao: resolveAlias('Gabriel'),
+      direto: resolveAlias('beto@CooperTec.com.br'),
+      outro: resolveAlias('carla@exemplo.com'),
+      gravado: aliases['Ana Antiga'],
+    };
+  });
+  expect(r.antigo).toBe('ana.antiga@coopercard.com.br');
+  expect(r.padrao).toBe('gabriel.preste@coopercard.com.br');
+  expect(r.direto).toBe('beto@coopercard.com.br');
+  expect(r.outro).toBe('carla@exemplo.com');
+  expect(r.gravado).toBe('ana.antiga@coopertec.com.br'); // o apelido salvo não é alterado
+});

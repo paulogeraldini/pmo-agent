@@ -31,7 +31,7 @@ BOARD_APP_ID="2f87f40e-81dd-48b9-8a2b-a3a6e30d8779"
 SWA_NAME="swa-pmo-dados"
 CUSTOM_DOMAIN="pmodados.coopertec.com.br"
 FUNCTION_PREFIX="pmo-claude-proxy"
-BUDGET_EMAIL="${BUDGET_EMAIL:-paulo.geraldini@coopertec.com.br}"
+BUDGET_EMAIL="${BUDGET_EMAIL:-paulo.geraldini@coopercard.com.br}"
 
 passo() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()    { printf '\033[0;32m    ok: %s\033[0m\n' "$*"; }

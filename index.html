@@ -659,13 +659,20 @@ function tagBadgeClass(tag) {
   return 'b-gray';
 }
 
+// Em dez/2026 o domínio de e-mail da empresa mudou de @coopertec.com.br para @coopercard.com.br.
+// Apelidos gravados com o domínio antigo continuam valendo: o e-mail é ajustado na hora de atribuir.
+const DOMINIO_EMAIL = 'coopercard.com.br';
+function emailCorporativo(email) {
+  return String(email || '').trim().replace(/@coopertec\.com\.br$/i, '@' + DOMINIO_EMAIL);
+}
+
 function resolveAlias(name) {
   if (!name) return null;
   const n = name.toLowerCase().trim();
   for (const [a, e] of Object.entries(aliases)) {
-    if (a.toLowerCase() === n || n.includes(a.toLowerCase())) return e;
+    if (a.toLowerCase() === n || n.includes(a.toLowerCase())) return emailCorporativo(e);
   }
-  return name.includes('@') ? name : null;
+  return name.includes('@') ? emailCorporativo(name) : null;
 }
 
 // ── ESCAPE (S1) ──────────────────────────────────────────
@@ -1339,12 +1346,12 @@ async function createItem() {
 // ── ALIASES ──────────────────────────────────────────────
 // Apelidos que sempre existem (o board os recoloca se faltarem).
 const ALIASES_PADRAO = {
-  'Gabriel': 'gabriel.preste@coopertec.com.br',
-  'gabriel': 'gabriel.preste@coopertec.com.br'
+  'Gabriel': 'gabriel.preste@coopercard.com.br',
+  'gabriel': 'gabriel.preste@coopercard.com.br'
 };
 function addAlias() {
   const name = document.getElementById('alias-name-in').value.trim();
-  const email = document.getElementById('alias-email-in').value.trim();
+  const email = emailCorporativo(document.getElementById('alias-email-in').value);
   if (!name || !email) return;
   aliases[name] = email;
   document.getElementById('alias-name-in').value = '';

@@ -136,8 +136,8 @@ cat > "$WORKDIR/teste.json" <<'__TESTE__'
       "System.State": "To Do",
       "System.AreaPath": "Dados e Business Intelligence\\Dados",
       "System.IterationPath": "Dados e Business Intelligence\\Teste",
-      "System.AssignedTo": "Paulo Denis Theodorowicz Geraldini <paulo.geraldini@coopertec.com.br>",
-      "System.CreatedBy": "Paulo Denis Theodorowicz Geraldini <paulo.geraldini@coopertec.com.br>",
+      "System.AssignedTo": "Paulo Denis Theodorowicz Geraldini <paulo.geraldini@coopercard.com.br>",
+      "System.CreatedBy": "Paulo Denis Theodorowicz Geraldini <paulo.geraldini@coopercard.com.br>",
       "Microsoft.VSTS.Common.Priority": 2,
       "System.Tags": "teste"
     }

@@ -1,12 +1,12 @@
 // ── ALIASES ──────────────────────────────────────────────
 // Apelidos que sempre existem (o board os recoloca se faltarem).
 const ALIASES_PADRAO = {
-  'Gabriel': 'gabriel.preste@coopertec.com.br',
-  'gabriel': 'gabriel.preste@coopertec.com.br'
+  'Gabriel': 'gabriel.preste@coopercard.com.br',
+  'gabriel': 'gabriel.preste@coopercard.com.br'
 };
 function addAlias() {
   const name = document.getElementById('alias-name-in').value.trim();
-  const email = document.getElementById('alias-email-in').value.trim();
+  const email = emailCorporativo(document.getElementById('alias-email-in').value);
   if (!name || !email) return;
   aliases[name] = email;
   document.getElementById('alias-name-in').value = '';

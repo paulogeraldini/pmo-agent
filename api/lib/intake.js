@@ -33,7 +33,9 @@ function linkDoTeams(valor) {
 }
 
 const AREA_OK = /^[\p{L}\p{N} &,.\-/]{1,60}$/u;
-const EMAIL_COOPERTEC = /^[\w.+-]+@coopertec\.com\.br$/i;
+// Domínio da empresa mudou de @coopertec para @coopercard (dez/2026): aceita os dois e grava sempre o novo.
+const EMAIL_CORPORATIVO = /^[\w.+-]+@(coopercard|coopertec)\.com\.br$/i;
+const paraDominioNovo = (e) => e.replace(/@coopertec\.com\.br$/i, '@coopercard.com.br');
 
 // Retorna { ok:true, valor, avisos } ou { ok:false, motivo }.
 function validarDemanda(d) {
@@ -56,8 +58,8 @@ function validarDemanda(d) {
     descricao: texto(d.descricao, 1500),
     solicitante: texto(d.solicitante, 80),
     area: typeof d.area === 'string' && AREA_OK.test(d.area.trim()) ? d.area.trim() : '',
-    responsavelSugerido: typeof d.responsavelSugerido === 'string' && EMAIL_COOPERTEC.test(d.responsavelSugerido.trim())
-      ? d.responsavelSugerido.trim().toLowerCase() : '',
+    responsavelSugerido: typeof d.responsavelSugerido === 'string' && EMAIL_CORPORATIVO.test(d.responsavelSugerido.trim())
+      ? paraDominioNovo(d.responsavelSugerido.trim().toLowerCase()) : '',
     prioridade: inteiro(d.prioridade, 1, 4) ? d.prioridade : 3,
     link: linkDoTeams(d.link),
     trecho: texto(d.trecho, 300),
