@@ -228,3 +228,16 @@ test('responsável sugerido: aceita @coopercard e @coopertec, grava sempre @coop
   assert.doesNotMatch(desc[1], /coopertec/);
   assert.doesNotMatch(desc[2], /Responsável sugerido/);
 });
+
+test('card leva os campos obrigatórios do PBI: Categoria "Melhoria" e esforço de 2h, com e sem área', async () => {
+  const intake = criarIntake({ armazenamento: criarArmazenamentoMemoria(), agora: () => AGORA });
+  const r = await intake.processarLote({ demandas: [{ mensagemId: 'campos-1', tipo: 'nova', titulo: 'Pedido com área', area: 'Operacional', solicitante: 'Ana' }] });
+  const item = r.corpo.itens[0];
+  for (const patch of [item.patch, item.patchSemArea]) {
+    const campo = (c) => (patch.find((o) => o.path === `/fields/${c}`) || {}).value;
+    assert.equal(campo('Custom.CategoriadoPBI'), 'Melhoria');
+    assert.equal(campo('Microsoft.VSTS.Scheduling.Effort'), 2);
+  }
+  assert.ok(item.patch.some((o) => o.path === '/fields/System.AreaPath'));
+  assert.ok(!item.patchSemArea.some((o) => o.path === '/fields/System.AreaPath'));
+});
