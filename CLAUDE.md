@@ -38,6 +38,7 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - Deduplicação de movimentações da sprint: `source: 'manual'` vence `source: 'devops'` para a mesma chave `id+fromCol+toCol+dia`.
 - KPIs contam IDs únicos por coluna; "Concluído" usa o mapa de coluna atual derivado de todas as movimentações em ordem de data.
 - Cards da varredura do Teams (M2) nascem no Backlog com as etiquetas `triagem` e `origem-teams` (decisão D7, sem estado novo no processo).
+- PBI exige `Custom.CategoriadoPBI` (lista fechada; a M2 usa "Melhoria") e nasce no estado "Histórias" (único estado inicial do processo; o board o mostra em Backlog). Horas do PBI ficam em `Microsoft.VSTS.Scheduling.Effort` ("Esforço da Atividade"; a M2 usa 2h); `Custom.HorasOriginais` é das Tasks.
 
 ## Particularidades do Azure e do Entra
 - Tokens Entra podem vir com emissor v1.0 (`https://sts.windows.net/{tenant}/`): a API aceita v1.0 e v2.0.

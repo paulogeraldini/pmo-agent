@@ -15,6 +15,12 @@ const RESERVA_EXPIRA_MS = 60 * 60 * 1000; // reserva sem confirmação por 1 hor
 const PROJETO = 'Dados e Business Intelligence';
 const TIPO_CARD = 'Product Backlog Item';
 const ETIQUETAS = 'triagem; origem-teams';
+// Campos que o processo do DevOps exige no PBI (levantados no projeto em 15/12/2026; definidos pelo Paulo):
+// "Categoria do PBI" é obrigatória (lista fechada) e "Esforço da Atividade" recebe as horas padrão, ajustadas na triagem.
+const CAMPO_CATEGORIA = 'Custom.CategoriadoPBI';
+const CATEGORIA_PADRAO = 'Melhoria';
+const CAMPO_ESFORCO = 'Microsoft.VSTS.Scheduling.Effort';
+const HORAS_PADRAO = 2;
 const TIPOS = ['nova', 'comentario'];
 const HOSTS_TEAMS = ['teams.microsoft.com', 'teams.cloud.microsoft'];
 
@@ -104,6 +110,8 @@ function montarPatch(v, hash, { comArea = true } = {}) {
     { op: 'add', path: '/fields/System.Description', value: descricaoHtml(v, hash) },
     { op: 'add', path: '/fields/Microsoft.VSTS.Common.Priority', value: v.prioridade },
     { op: 'add', path: '/fields/System.Tags', value: ETIQUETAS },
+    { op: 'add', path: `/fields/${CAMPO_CATEGORIA}`, value: CATEGORIA_PADRAO },
+    { op: 'add', path: `/fields/${CAMPO_ESFORCO}`, value: HORAS_PADRAO },
   ];
   if (comArea && v.area) patch.push({ op: 'add', path: '/fields/System.AreaPath', value: `${PROJETO}\\${v.area}` });
   return patch;
@@ -173,5 +181,5 @@ function chaveConfere(informada, esperada) {
 
 module.exports = {
   criarIntake, validarDemanda, montarPatch, hashMensagem, ehHash, chaveConfere, descricaoHtml,
-  MAX_DEMANDAS, MAX_TENTATIVAS, RESERVA_EXPIRA_MS, ETIQUETAS, TIPO_CARD, PROJETO,
+  MAX_DEMANDAS, MAX_TENTATIVAS, RESERVA_EXPIRA_MS, ETIQUETAS, TIPO_CARD, PROJETO, CATEGORIA_PADRAO, HORAS_PADRAO,
 };
