@@ -1,0 +1,29 @@
+# Operação única (não mesclar): remove a conexão de API "devops-pmo-intake", sem uso desde o PR #24.
+# Autorizada pelo Paulo em 15/12/2026. Só apaga esse recurso, e só se a Logic App não o referenciar.
+name: remover-conexao-devops-pmo-intake
+on:
+  pull_request:
+    paths: ['.github/workflows/remover-conexao.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  remover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Confere e remove
+        run: |
+          set -euo pipefail
+          RG="${{ vars.AZURE_RG }}"
+          ID=$(az resource show -g "$RG" -n devops-pmo-intake --resource-type Microsoft.Web/connections --query id -o tsv 2>/dev/null || true)
+          if [ -z "$ID" ]; then echo "conexão não existe: nada a fazer"; exit 0; fi
+          USO=$(az resource show -g "$RG" -n la-pmo-intake --resource-type Microsoft.Logic/workflows --query "properties.parameters" -o json | grep -c "devops-pmo-intake" || true)
+          if [ "$USO" != "0" ]; then echo "a la-pmo-intake ainda usa a conexão: não removo"; exit 1; fi
+          echo "removendo $ID"
+          az resource delete --ids "$ID"
+          az resource show --ids "$ID" -o none 2>/dev/null && { echo "ainda existe"; exit 1; } || echo "removida"
