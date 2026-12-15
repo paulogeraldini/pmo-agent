@@ -46,6 +46,7 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - As sessões do Claude na nuvem não alcançam `dev.azure.com` nem `*.azurewebsites.net`. Tudo que toca o Azure roda pelo GitHub Actions (OIDC) ou por script para o Paulo rodar no Cloud Shell.
 
 ## Dados
+- Domínio de e-mail da empresa: `@coopercard.com.br` (mudou de `@coopertec.com.br` em dez/2026). Código novo usa o novo; o antigo é aceito e convertido (`emailCorporativo` no board, `paraDominioNovo` na API). O endereço do site `pmodados.coopertec.com.br` é DNS e não muda com isso.
 - Nada de CPF, dados de cliente ou credenciais em cards, fixtures, testes ou logs. Os dados do modo demonstração são fictícios.
 
 ## Varredura do Teams (M2)

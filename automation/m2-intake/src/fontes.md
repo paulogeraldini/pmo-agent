@@ -7,10 +7,10 @@ Mensagens destas quatro pessoas são o núcleo da varredura.
 
 | Pessoa | Papel | Endereços |
 |---|---|---|
-| Paulo Denis Theodorowicz Geraldini | Gerente de Dados | paulo.geraldini@coopertec.com.br |
-| Gabriel Messias Preste da Silva | Engenheiro de Dados | gabriel.preste@coopertec.com.br |
-| Matheus de Simone Nogaroli | Analista de Dados PL II | matheus.nogaroli@coopertec.com.br (login) e matheus.nogaroli@eurogardenmaringa.com.br (e-mail principal) — buscar pelos dois |
-| Sadraque Freire Sampaio | Analista de Dados PL II | sadraque.sampaio@coopertec.com.br |
+| Paulo Denis Theodorowicz Geraldini | Gerente de Dados | paulo.geraldini@coopercard.com.br |
+| Gabriel Messias Preste da Silva | Engenheiro de Dados | gabriel.preste@coopercard.com.br |
+| Matheus de Simone Nogaroli | Analista de Dados PL II | matheus.nogaroli@coopercard.com.br (login) e matheus.nogaroli@eurogardenmaringa.com.br (e-mail principal) — buscar pelos dois |
+| Sadraque Freire Sampaio | Analista de Dados PL II | sadraque.sampaio@coopercard.com.br |
 
 Pessoas das áreas aparecem nos chats; use as mensagens delas como contexto (pedidos, validações), mas o filtro principal é pelas quatro acima.
 

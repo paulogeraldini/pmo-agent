@@ -13,7 +13,7 @@ Registre somente ação para a área de Dados: pedido novo, prazo combinado, blo
 ## Como varrer
 1. Descubra o início da janela: leia o arquivo mais recente da pasta de entrada (veja "Onde gravar" abaixo); o início é o campo janela.ate dele. Se a pasta estiver vazia, use as últimas 12 horas. O fim da janela é o momento atual.
 2. Percorra as conversas da lista "Fontes" abaixo, só as mensagens dentro da janela. Para mensagem que cite um card existente (ex.: #1234), use tipo "comentario" com cardId; senão, tipo "nova".
-3. Para cada demanda, preencha os campos do contrato abaixo. Prioridade: 1 incidente em produção ou prazo vencendo hoje; 2 prazo na semana; 3 normal; 4 baixa. Responsável sugerido: só e-mail @coopertec.com.br, e só quando a conversa deixar claro quem assume.
+3. Para cada demanda, preencha os campos do contrato abaixo. Prioridade: 1 incidente em produção ou prazo vencendo hoje; 2 prazo na semana; 3 normal; 4 baixa. Responsável sugerido: só e-mail @coopercard.com.br (o domínio mudou de @coopertec em dez/2026; converta se a conversa usar o antigo), e só quando a conversa deixar claro quem assume.
 4. Grave um único arquivo `intake-AAAAMMDD-HHMM.json` (horário de Brasília) na pasta de entrada, mesmo que não haja demanda (lista vazia: assim a próxima janela começa do ponto certo).
 5. Termine com um resumo curto (quantas demandas, de quais áreas, o que ficou em dúvida). Dúvida de relevância: não registre e cite no resumo.
 
@@ -38,7 +38,7 @@ Site do SharePoint da equipe "CooperTec-DadoseBI", biblioteca Shared Documents, 
       "descricao": "até 1500 caracteres: o que foi pedido, para quê, prazo citado; sem dado pessoal",
       "area": "ex.: Financeiro e Contabilidade (nome da área, até 60 caracteres)",
       "solicitante": "nome de quem pediu",
-      "responsavelSugerido": "email@coopertec.com.br ou omitir",
+      "responsavelSugerido": "email@coopercard.com.br ou omitir",
       "prioridade": 3,
       "link": "https://teams.microsoft.com/... (link da mensagem)",
       "trecho": "até 300 caracteres, sem dado pessoal",
@@ -59,10 +59,10 @@ Mensagens destas quatro pessoas são o núcleo da varredura.
 
 | Pessoa | Papel | Endereços |
 |---|---|---|
-| Paulo Denis Theodorowicz Geraldini | Gerente de Dados | paulo.geraldini@coopertec.com.br |
-| Gabriel Messias Preste da Silva | Engenheiro de Dados | gabriel.preste@coopertec.com.br |
-| Matheus de Simone Nogaroli | Analista de Dados PL II | matheus.nogaroli@coopertec.com.br (login) e matheus.nogaroli@eurogardenmaringa.com.br (e-mail principal) — buscar pelos dois |
-| Sadraque Freire Sampaio | Analista de Dados PL II | sadraque.sampaio@coopertec.com.br |
+| Paulo Denis Theodorowicz Geraldini | Gerente de Dados | paulo.geraldini@coopercard.com.br |
+| Gabriel Messias Preste da Silva | Engenheiro de Dados | gabriel.preste@coopercard.com.br |
+| Matheus de Simone Nogaroli | Analista de Dados PL II | matheus.nogaroli@coopercard.com.br (login) e matheus.nogaroli@eurogardenmaringa.com.br (e-mail principal) — buscar pelos dois |
+| Sadraque Freire Sampaio | Analista de Dados PL II | sadraque.sampaio@coopercard.com.br |
 
 Pessoas das áreas aparecem nos chats; use as mensagens delas como contexto (pedidos, validações), mas o filtro principal é pelas quatro acima.
 

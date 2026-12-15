@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { criarVerificador } = require('../lib/auth');
 const { criarRotas } = require('../lib/rotas');
 const { criarArmazenamentoMemoria } = require('../lib/armazenamento-memoria');
-const { validarDemanda, hashMensagem, chaveConfere, RESERVA_EXPIRA_MS, ETIQUETAS } = require('../lib/intake');
+const { criarIntake, validarDemanda, hashMensagem, chaveConfere, RESERVA_EXPIRA_MS, ETIQUETAS } = require('../lib/intake');
 const { TENANT, CLIENT, AGORA, criarEmissor } = require('./ajuda');
 
 const CHAVE = 'chave-de-teste-do-intake-0123456789';
@@ -78,7 +78,8 @@ test('demanda nova vira o corpo de um work item no Backlog, com as etiquetas tri
   assert.equal(campos['System.AreaPath'], 'Dados e Business Intelligence\\Financeiro');
   // nasce no Backlog: não define estado, sprint nem responsável
   assert.ok(!('System.State' in campos) && !('System.IterationPath' in campos) && !('System.AssignedTo' in campos));
-  assert.match(campos['System.Description'], /Responsável sugerido:<\/b> gabriel\.preste@coopertec\.com\.br/);
+  // domínio antigo (@coopertec) é aceito e gravado já no novo (@coopercard)
+  assert.match(campos['System.Description'], /Responsável sugerido:<\/b> gabriel\.preste@coopercard\.com\.br/);
   assert.match(campos['System.Description'], /href="https:\/\/teams\.microsoft\.com\//);
   // a versão sem área serve de segunda tentativa quando o nome da área não existe no DevOps
   assert.ok(!item.patchSemArea.some((p) => p.path === '/fields/System.AreaPath'));
@@ -211,4 +212,19 @@ test('o registro do lote não vaza texto de conversa para o log', async () => {
   await chamar('intake/lote', { demandas: [demanda()] });
   const l = logs.find((x) => x.evento === 'intake-lote');
   assert.deepEqual(l, { evento: 'intake-lote', novas: 1, duplicadas: 0, rejeitadas: 0 });
+});
+
+test('responsável sugerido: aceita @coopercard e @coopertec, grava sempre @coopercard, recusa outros domínios', async () => {
+  const intake = criarIntake({ armazenamento: criarArmazenamentoMemoria(), agora: () => AGORA });
+  const base = { tipo: 'nova', titulo: 'Pedido de teste de domínio', descricao: 'x', solicitante: 'Ana' };
+  const r = await intake.processarLote({ demandas: [
+    { ...base, mensagemId: 'dom-1', responsavelSugerido: 'Ana.Souza@CooperCard.com.br' },
+    { ...base, mensagemId: 'dom-2', responsavelSugerido: 'beto@coopertec.com.br' },
+    { ...base, mensagemId: 'dom-3', responsavelSugerido: 'carla@gmail.com' },
+  ] });
+  const desc = r.corpo.itens.map((i) => i.patch.find((o) => o.path === '/fields/System.Description').value);
+  assert.match(desc[0], /ana\.souza@coopercard\.com\.br/);
+  assert.match(desc[1], /beto@coopercard\.com\.br/);
+  assert.doesNotMatch(desc[1], /coopertec/);
+  assert.doesNotMatch(desc[2], /Responsável sugerido/);
 });
