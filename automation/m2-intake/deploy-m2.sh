@@ -1311,8 +1311,8 @@ __MODELO__
 passo "1/5 Conferindo login, resource group e a chave da API"
 SUB_NAME="$(az account show --query name -o tsv 2>/dev/null)" || falha "faça 'az login' primeiro"
 TENANT_ID="$(az account show --query tenantId -o tsv)"
-az group show -n "$RG" -o none 2>/dev/null || falha "resource group $RG não encontrado na assinatura $SUB_NAME"
-az staticwebapp show -n "$SWA_NAME" -g "$RG" -o none 2>/dev/null || falha "Static Web Apps $SWA_NAME não encontrado em $RG"
+az group show -n "$RG" -o none 2>"$WORKDIR/erro1.txt" || falha "resource group $RG não encontrado na assinatura $SUB_NAME. Azure: $(tr '\n' ' ' < "$WORKDIR/erro1.txt")"
+az staticwebapp show -n "$SWA_NAME" -g "$RG" -o none 2>"$WORKDIR/erro1.txt" || falha "não consegui ler o Static Web Apps $SWA_NAME em $RG. Azure: $(tr '\n' ' ' < "$WORKDIR/erro1.txt")"
 
 INTAKE_KEY="$(az staticwebapp appsettings list -n "$SWA_NAME" -g "$RG" --query 'properties.INTAKE_KEY' -o tsv 2>/dev/null || true)"
 if [ -z "$INTAKE_KEY" ] || [ "$INTAKE_KEY" = "null" ] || [ "$INTAKE_KEY" = "None" ]; then
