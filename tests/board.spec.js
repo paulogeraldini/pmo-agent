@@ -113,3 +113,62 @@ test('apelido com o domínio antigo (@coopertec) atribui o card no domínio novo
   expect(r.outro).toBe('carla@exemplo.com');
   expect(r.gravado).toBe('ana.antiga@coopertec.com.br'); // o apelido salvo não é alterado
 });
+
+// Erro visto em 15/12/2026: "monitor_window_timeout: Token acquisition in iframe failed due to timeout".
+// A renovação silenciosa (iframe) falha com BrowserAuthError, que não é InteractionRequiredAuthError;
+// o board deve abrir o login interativo em vez de mostrar "Falha na conexão".
+const simularFalhaSilenciosa = async (codigo) => {
+  while (typeof msalReady === 'undefined' || !msalReady) await new Promise((r) => setTimeout(r, 20));
+  const silencioso = msalInstance.acquireTokenSilent.bind(msalInstance);
+  const popup = msalInstance.acquireTokenPopup.bind(msalInstance);
+  window.__login = { popups: 0, redirects: 0, falhou: false };
+  msalInstance.acquireTokenSilent = async (req) => {
+    if (!window.__login.falhou) {
+      window.__login.falhou = true;
+      const e = new Error(codigo + ': Token acquisition in iframe failed due to timeout.');
+      e.errorCode = codigo;
+      throw e;
+    }
+    return silencioso(req);
+  };
+  msalInstance.acquireTokenPopup = async (req) => { window.__login.popups++; return popup(req); };
+  msalInstance.acquireTokenRedirect = async () => { window.__login.redirects++; };
+};
+
+test('renovação silenciosa com timeout do iframe abre o login em janela e conecta', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await isolar(page);
+  await page.goto('/?demo=1');
+  await page.evaluate(simularFalhaSilenciosa, 'monitor_window_timeout');
+  await page.getByRole('button', { name: 'Conectar' }).click();
+  await expect(page.locator('#board-view')).toBeVisible();
+  const login = await page.evaluate(() => window.__login);
+  expect(login).toEqual({ popups: 1, redirects: 0, falhou: true });
+  await expect(page.locator('.card')).toHaveCount(9);
+  expect(erros).toEqual([]);
+});
+
+test('erro de login que não pede interação continua aparecendo na tela', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  await page.evaluate(simularFalhaSilenciosa, 'network_error');
+  await page.getByRole('button', { name: 'Conectar' }).click();
+  await expect(page.locator('#conn-status')).toContainText('network_error');
+  expect(await page.evaluate(() => window.__login.popups)).toBe(0);
+});
+
+test('janela de login bloqueada pelo navegador cai para o login por redirecionamento', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  await page.evaluate(simularFalhaSilenciosa, 'monitor_window_timeout');
+  await page.evaluate(() => {
+    msalInstance.acquireTokenPopup = async () => {
+      window.__login.popups++;
+      const e = new Error('popup_window_error'); e.errorCode = 'popup_window_error'; throw e;
+    };
+  });
+  await page.getByRole('button', { name: 'Conectar' }).click();
+  await expect(page.locator('#conn-status')).toContainText('abrindo o login da Coopertec');
+  expect(await page.evaluate(() => window.__login)).toEqual({ popups: 1, redirects: 1, falhou: true });
+});
