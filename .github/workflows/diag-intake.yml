@@ -1,0 +1,31 @@
+# Diagnóstico temporário (não mesclar): estado e motivo das falhas do intake. Só leitura.
+name: diagnostico-intake
+on:
+  pull_request:
+    paths: ['.github/workflows/diag-intake.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Registro do intake (estado e motivo, sem conteúdo)
+        run: |
+          RG="${{ vars.AZURE_RG }}"
+          ST=$(az storage account list -g "$RG" --query "[?starts_with(name, 'stpmodados')].name | [0]" -o tsv)
+          KEY=$(az storage account keys list -n "$ST" -g "$RG" --query "[0].value" -o tsv); echo "::add-mask::$KEY"
+          az storage entity query --account-name "$ST" --account-key "$KEY" -t pmointake --filter "PartitionKey eq 'msg'" \
+            --query "items[].[estado, tentativas, cardId, substring(motivo || '', \`0\`, \`200\`)]" -o table || true
+      - name: Última execução com falha da Logic App (nomes e status das ações, sem entradas/saídas)
+        run: |
+          RG="${{ vars.AZURE_RG }}"; LA=$(az resource show -g "$RG" -n la-pmo-intake --resource-type Microsoft.Logic/workflows --query id -o tsv)
+          RUN=$(az rest --method get --url "https://management.azure.com$LA/runs?api-version=2016-06-01&\$filter=status eq 'Failed'" --query "value[0].name" -o tsv)
+          echo "execução: $RUN"
+          az rest --method get --url "https://management.azure.com$LA/runs/$RUN/actions?api-version=2016-06-01" \
+            --query "value[?properties.status!='Skipped'].[name, properties.status, properties.code, properties.error.message]" -o table || true
