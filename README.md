@@ -60,7 +60,7 @@ Logic Apps (M1, M2) ────┘   (log-pmo-dados)       ├─ 3+ erros de i
 ```
 
 - **Quem coleta:** o Static Web Apps envia requisições e exceções da API ao Application Insights quando existe a configuração `APPLICATIONINSIGHTS_CONNECTION_STRING`, que o pipeline (job `infra`) define. O navegador relata erros pelo `POST /api/telemetria`: a API limita o tamanho, apaga token, e-mail e CPF do texto e registra como erro (`interface-erro`). Nenhum script de terceiros entra na página.
-- **Quem avisa:** `infra/observabilidade.bicep` cria os alertas, o grupo de ação e a Logic App `la-pmo-alert`, que posta o card no grupo pela mesma conexão do Teams que a M1 já autorizou (sem novo consentimento). Quando o problema some, um segundo card avisa que normalizou.
+- **Quem avisa:** `infra/observabilidade.bicep` cria os alertas, o grupo de ação e a Logic App `la-pmo-alert`, que posta o card no grupo pela mesma conexão do Teams que a M1 já autorizou (sem novo consentimento). Quando o problema some, um segundo card "✅ Resolvido" avisa que não há nada a fazer; os horários do card saem em horário de Brasília.
 - **Teste de ponta a ponta:** em "Responsáveis e regras do board", o botão **Testar alerta de erro** força um erro 500 de verdade (no máximo 1 por minuto) e o aviso deve chegar no grupo em até 5 minutos.
 - **Painel de saúde:** pasta de trabalho *Saúde do PMO Agent* no Application Insights (chamadas, falhas, p95 por rota, erros da interface, últimos erros).
 - **Não bloqueia o deploy:** o job `alertas e painel de saúde` roda à parte; se falhar, o board é publicado do mesmo jeito e o pipeline abre uma issue.

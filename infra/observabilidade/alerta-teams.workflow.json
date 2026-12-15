@@ -33,7 +33,8 @@
         "gravidade": "@{coalesce(triggerBody()?['data']?['essentials']?['severity'], '-')}",
         "descricao": "@{coalesce(triggerBody()?['data']?['essentials']?['description'], '')}",
         "quando": "@{coalesce(triggerBody()?['data']?['essentials']?['firedDateTime'], utcNow())}",
-        "alertaId": "@{coalesce(triggerBody()?['data']?['essentials']?['alertId'], '')}"
+        "alertaId": "@{coalesce(triggerBody()?['data']?['essentials']?['alertId'], '')}",
+        "resolvido": "@{coalesce(triggerBody()?['data']?['essentials']?['resolvedDateTime'], '')}"
       }
     },
     "Card": {
@@ -56,30 +57,34 @@
             "size": "Small",
             "isSubtle": true,
             "wrap": true,
-            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'Alerta normalizado', 'Alerta do PMO Agent')} · gravidade @{outputs('Dados')?['gravidade']}"
+            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'Alerta resolvido', 'Alerta do PMO Agent')} · gravidade @{outputs('Dados')?['gravidade']}"
           },
           {
             "type": "TextBlock",
             "size": "Medium",
             "weight": "Bolder",
             "wrap": true,
-            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), '✅ ', '🚨 ')}@{outputs('Dados')?['regra']}"
+            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), '✅ Resolvido: ', '🚨 ')}@{outputs('Dados')?['regra']}"
           },
           {
             "type": "TextBlock",
             "wrap": true,
-            "text": "@{outputs('Dados')?['descricao']}"
+            "text": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'O problema que disparou este alerta parou de acontecer. Nada a fazer; o aviso original continua acima no chat.', outputs('Dados')?['descricao'])}"
           },
           {
             "type": "FactSet",
             "facts": [
               {
                 "title": "Situação",
-                "value": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'normalizou', 'em alerta')}"
+                "value": "@{if(equals(outputs('Dados')?['condicao'], 'Resolved'), 'resolvido', 'em alerta')}"
               },
               {
-                "title": "Disparou em (UTC)",
-                "value": "@{outputs('Dados')?['quando']}"
+                "title": "Disparou em",
+                "value": "@{if(empty(outputs('Dados')?['quando']), '-', convertFromUtc(outputs('Dados')?['quando'], 'E. South America Standard Time', 'dd/MM/yyyy HH:mm'))}"
+              },
+              {
+                "title": "Resolvido em",
+                "value": "@{if(empty(outputs('Dados')?['resolvido']), '-', convertFromUtc(outputs('Dados')?['resolvido'], 'E. South America Standard Time', 'dd/MM/yyyy HH:mm'))}"
               }
             ]
           }
