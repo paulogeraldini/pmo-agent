@@ -715,6 +715,13 @@ function tagBadgeClass(tag) {
 // Em dez/2026 o domínio de e-mail da empresa mudou de @coopertec.com.br para @coopercard.com.br.
 // Apelidos gravados com o domínio antigo continuam valendo: o e-mail é ajustado na hora de atribuir.
 const DOMINIO_EMAIL = 'coopercard.com.br';
+// O DevOps pode conhecer a pessoa só pelo domínio antigo (enquanto a organização não migra as contas): troca um pelo outro.
+function emailOutroDominio(email) {
+  const e = String(email || '').trim();
+  if (/@coopercard\.com\.br$/i.test(e)) return e.replace(/@coopercard\.com\.br$/i, '@coopertec.com.br');
+  if (/@coopertec\.com\.br$/i.test(e)) return e.replace(/@coopertec\.com\.br$/i, '@coopercard.com.br');
+  return null;
+}
 function emailCorporativo(email) {
   return String(email || '').trim().replace(/@coopertec\.com\.br$/i, '@' + DOMINIO_EMAIL);
 }
@@ -1143,6 +1150,30 @@ async function moveItem(id, colIdx) {
   } catch(e) { alert('Erro ao mover item: ' + e.message); }
 }
 
+// Categoria do PBI: campo obrigatório de lista fechada no processo do projeto (levantado em 15/12/2026).
+const CATEGORIAS_PBI = ['Apoio','APP Cooper Benefícios','Atendimentos','Atualização','Atualizações','Auditoria','Automatização','Cartão','Compensação','Comunicação','Conta','Controle T.I','Crédito','Creliq','Débito','DevOps','Embossing','Fatura','Geral','Gestão','GMUD','Implantação','Limites','Login','Melhoria','Mensagerias','Onboarding','Outro Projeto','Pagamento','Perfil','Permissões','PHPCS','PHPStan','PHPUnit','Pix/Open Finance','PJ','POP','Portal Card / Portal Bank','Private Label','Regulatório','Reunião','Revisão','Ritos','Rotina','Segurança','Seguro','Site','SonarQube','Sustentação','Sydle','Tokenização','Treinamentos'];
+const CATEGORIA_PBI_PADRAO = 'Melhoria';
+
+// Monta o JSON Patch do card. PBI usa "Esforço da Atividade" para horas e exige a Categoria; Task usa Horas Originais.
+function montarPatchCard({ titulo, descricao, prioridade, area, responsavel, horas, tags, iteracao, tipo, categoria }) {
+  const body = [
+    { op:'add', path:'/fields/System.Title', value: titulo },
+    { op:'add', path:'/fields/System.Description', value: descricao },
+    { op:'add', path:'/fields/Microsoft.VSTS.Common.Priority', value: parseInt(prioridade) || 3 },
+  ];
+  if (area) body.push({ op:'add', path:'/fields/System.AreaPath', value: area });
+  if (responsavel) body.push({ op:'add', path:'/fields/System.AssignedTo', value: responsavel });
+  if (tipo === 'Product Backlog Item') {
+    body.push({ op:'add', path:'/fields/Microsoft.VSTS.Scheduling.Effort', value: horas });
+    body.push({ op:'add', path:'/fields/Custom.CategoriadoPBI', value: categoria || CATEGORIA_PBI_PADRAO });
+  } else {
+    body.push({ op:'add', path:'/fields/Custom.HorasOriginais', value: horas });
+  }
+  if (tags) body.push({ op:'add', path:'/fields/System.Tags', value: tags });
+  if (iteracao) body.push({ op:'add', path:'/fields/System.IterationPath', value: iteracao });
+  return body;
+}
+
 // ── GENERATE CARD ────────────────────────────────────────
 async function generateCard() {
   const input = document.getElementById('ai-input').value.trim();
@@ -1221,6 +1252,12 @@ Retorne APENAS JSON válido sem markdown com os campos:
           <div>
             <div class="pf-label">Horas Originais <span style="color:#f87171">*</span></div>
             <input class="pf-input" id="pf-hours" type="number" min="0.5" step="0.5" placeholder="ex: 4" required/>
+          </div>
+          <div>
+            <div class="pf-label">Categoria do PBI <span style="font-weight:400;color:#444;text-transform:none;letter-spacing:0">(só para PBI)</span></div>
+            <select class="pf-input" id="pf-categoria">
+              ${CATEGORIAS_PBI.map(c => `<option value="${esc(c)}" ${c === CATEGORIA_PBI_PADRAO ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            </select>
           </div>
           <div style="grid-column:1/-1">
             <div class="pf-label">Iteração</div>
@@ -1339,38 +1376,37 @@ async function createItem() {
 
   const hoursVal = hoursEl ? parseFloat(hoursEl.value) || null : null;
   if (!hoursVal) {
-    preview.innerHTML = `<div class="preview"><span style="color:#f87171;font-size:13px">Preencha o campo "Horas Originais" — é obrigatório neste projeto.</span></div>`;
+    preview.innerHTML = `<div class="preview"><span style="color:#f87171;font-size:13px">Preencha o campo de horas — é obrigatório neste projeto.</span></div>`;
     return;
   }
+  // Lê o formulário ANTES de trocar a prévia por "Criando...": depois disso os campos não existem mais.
+  const iterEl = document.getElementById('pf-iteration');
+  const iterVal = iterEl ? iterEl.value : '';
+  const typeEl = document.getElementById('pf-type');
+  const workItemType = typeEl ? typeEl.value : (pending.workItemType || 'Task');
+  const catEl = document.getElementById('pf-categoria');
+  const categoria = catEl ? catEl.value : null;
+  const pbiSel = document.getElementById('pf-pbi');
+  const pbiId = pbiSel ? pbiSel.value : '';
   preview.innerHTML = `<div class="preview"><span style="font-size:13px;color:#666">Criando no Azure DevOps<span class="dot">...</span></span></div>`;
   try {
-    const body = [
-      { op:'add', path:'/fields/System.Title', value: pending.title },
-      { op:'add', path:'/fields/System.Description', value: pending.description },
-      { op:'add', path:'/fields/Microsoft.VSTS.Common.Priority', value: parseInt(pending.priority) || 3 },
-    ];
-    if (selectedArea) body.push({ op:'add', path:'/fields/System.AreaPath', value: selectedArea });
-    if (assignee) body.push({ op:'add', path:'/fields/System.AssignedTo', value: assignee });
-    body.push({ op:'add', path:'/fields/Custom.HorasOriginais', value: hoursVal });
-    if (tagsStr) body.push({ op:'add', path:'/fields/System.Tags', value: tagsStr });
+    const dados = { titulo: pending.title, descricao: pending.description, prioridade: pending.priority, area: selectedArea,
+      responsavel: assignee, horas: hoursVal, tags: tagsStr, iteracao: iterVal, tipo: workItemType, categoria };
+    const url = `https://dev.azure.com/${cfg.org}/${encodeURIComponent(cfg.proj)}/_apis/wit/workitems/${encodeURIComponent('$' + workItemType)}?api-version=7.0`;
+    const enviar = async (d) => fetch(url, { method:'POST', headers: await phdrs(), body: JSON.stringify(montarPatchCard(d)) });
 
-    // Iteration
-    const iterEl = document.getElementById('pf-iteration');
-    const iterVal = iterEl ? iterEl.value : '';
-    if (iterVal) body.push({ op:'add', path:'/fields/System.IterationPath', value: iterVal });
-
-    const typeEl = document.getElementById('pf-type');
-    const workItemType = typeEl ? typeEl.value : (pending.workItemType || 'Task');
-    const r = await fetch(
-      `https://dev.azure.com/${cfg.org}/${encodeURIComponent(cfg.proj)}/_apis/wit/workitems/${encodeURIComponent('$' + workItemType)}?api-version=7.0`,
-      { method:'POST', headers: await phdrs(), body: JSON.stringify(body) }
-    );
-    if (!r.ok) { const err = await r.json(); throw new Error(err.message || r.status); }
+    let r = await enviar(dados);
+    let err = r.ok ? null : await r.json().catch(() => ({}));
+    // Responsável desconhecido no DevOps: tenta o outro domínio de e-mail (@coopercard ↔ @coopertec).
+    const alternativo = emailOutroDominio(assignee);
+    if (err && alternativo && /assigned to/i.test(err.message || '') && /unknown identity/i.test(err.message || '')) {
+      r = await enviar({ ...dados, responsavel: alternativo });
+      err = r.ok ? null : await r.json().catch(() => ({}));
+    }
+    if (err) throw new Error(err.message || r.status);
     const created = await r.json();
 
-    // Link to parent PBI if selected
-    const pbiEl = document.getElementById('pf-pbi');
-    const pbiId = pbiEl ? pbiEl.value : '';
+    // Vincula ao PBI pai, se escolhido
     if (pbiId) {
       try {
         await fetch(

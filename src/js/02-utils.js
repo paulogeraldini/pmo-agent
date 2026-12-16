@@ -41,6 +41,13 @@ function tagBadgeClass(tag) {
 // Em dez/2026 o domínio de e-mail da empresa mudou de @coopertec.com.br para @coopercard.com.br.
 // Apelidos gravados com o domínio antigo continuam valendo: o e-mail é ajustado na hora de atribuir.
 const DOMINIO_EMAIL = 'coopercard.com.br';
+// O DevOps pode conhecer a pessoa só pelo domínio antigo (enquanto a organização não migra as contas): troca um pelo outro.
+function emailOutroDominio(email) {
+  const e = String(email || '').trim();
+  if (/@coopercard\.com\.br$/i.test(e)) return e.replace(/@coopercard\.com\.br$/i, '@coopertec.com.br');
+  if (/@coopertec\.com\.br$/i.test(e)) return e.replace(/@coopertec\.com\.br$/i, '@coopercard.com.br');
+  return null;
+}
 function emailCorporativo(email) {
   return String(email || '').trim().replace(/@coopertec\.com\.br$/i, '@' + DOMINIO_EMAIL);
 }
