@@ -1,8 +1,11 @@
 // ── ALIASES ──────────────────────────────────────────────
 // Apelidos que sempre existem (o board os recoloca se faltarem).
+// Time de Dados (16/12/2026). A busca do apelido ignora maiúsculas, então basta um por pessoa.
 const ALIASES_PADRAO = {
-  'Gabriel': 'gabriel.preste@coopercard.com.br',
-  'gabriel': 'gabriel.preste@coopercard.com.br'
+  'Paulo':    'paulo.geraldini@coopercard.com.br',
+  'Gabriel':  'gabriel.preste@coopercard.com.br',
+  'Matheus':  'matheus.nogaroli@coopercard.com.br',
+  'Sadraque': 'sadraque.sampaio@coopercard.com.br'
 };
 function addAlias() {
   const name = document.getElementById('alias-name-in').value.trim();

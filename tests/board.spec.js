@@ -241,3 +241,20 @@ test('PBI criado pelo board leva Categoria do PBI e horas no esforço (não em H
   ]));
   expect(post.body.some((o) => o.path === '/fields/Custom.HorasOriginais')).toBe(false);
 });
+
+test('aba de responsáveis traz os quatro do time com seus apelidos', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  const r = await page.evaluate(() => {
+    renderAliases();
+    return {
+      texto: document.getElementById('alias-list').innerText,
+      paulo: resolveAlias('paulo'), gabriel: resolveAlias('Gabriel'), matheus: resolveAlias('MATHEUS'), sadraque: resolveAlias('sadraque'),
+    };
+  });
+  for (const nome of ['Paulo', 'Gabriel', 'Matheus', 'Sadraque']) expect(r.texto).toContain(nome);
+  expect(r.paulo).toBe('paulo.geraldini@coopercard.com.br');
+  expect(r.gabriel).toBe('gabriel.preste@coopercard.com.br');
+  expect(r.matheus).toBe('matheus.nogaroli@coopercard.com.br');
+  expect(r.sadraque).toBe('sadraque.sampaio@coopercard.com.br');
+});
