@@ -1,0 +1,32 @@
+# Diagnóstico temporário (não mesclar): erro do proxy da IA. Só leitura; não mostra valores de segredos.
+name: diagnostico-proxy-ia
+on:
+  pull_request:
+    paths: ['.github/workflows/diag-proxy.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Onde está o proxy e como está configurado (nomes; valores só de itens não secretos)
+        run: |
+          az resource list --query "[?contains(name, 'claude-proxy')].[name, type, resourceGroup]" -o table || true
+          RG=$(az resource list --query "[?type=='Microsoft.Web/sites' && contains(name, 'claude-proxy')].resourceGroup | [0]" -o tsv)
+          FA=$(az resource list --query "[?type=='Microsoft.Web/sites' && contains(name, 'claude-proxy')].name | [0]" -o tsv)
+          echo "function app: $FA em $RG"
+          [ -n "$FA" ] || exit 0
+          az functionapp config appsettings list -g "$RG" -n "$FA" -o json | jq -r '.[] | if (.name|test("DOMAIN|DOMINIO|TENANT|AUDIENCE|CLIENT_ID|ALLOWED|PERMIT|ISSUER|MODEL|EMAIL|USERS"; "i")) and (.name|test("SECRET|KEY|PASSWORD|CONNECTION"; "i")|not) then "\(.name) = \(.value)" else "\(.name) = (oculto)" end'
+          echo "== estado"; az functionapp show -g "$RG" -n "$FA" --query "{estado:state, runtime:siteConfig.linuxFxVersion}" -o json
+          AI=$(az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='APPLICATIONINSIGHTS_CONNECTION_STRING'].value | [0]" -o tsv | sed -n 's/.*ApplicationId=\([^;]*\).*/\1/p')
+          echo "app insights id: ${AI:-nenhum}"
+          if [ -n "$AI" ]; then
+            az extension add -n application-insights -y >/dev/null 2>&1 || true
+            az monitor app-insights query --app "$AI" --offset 2d --analytics-query "union traces, exceptions, requests | where timestamp > ago(2d) | where severityLevel >= 2 or toint(resultCode) >= 400 or itemType == 'exception' | project timestamp, itemType, resultCode, msg = substring(coalesce(message, outerMessage, name), 0, 300) | order by timestamp desc | take 25" --query "tables[0].rows" -o table || true
+          fi
