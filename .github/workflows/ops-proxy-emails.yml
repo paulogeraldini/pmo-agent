@@ -1,0 +1,27 @@
+# Operação única autorizada pelo Paulo em 16/12/2026 (não mesclar): inclui os e-mails @coopercard na lista
+# de quem pode usar o proxy da IA e reinicia a Function para valer. Não apaga nada.
+name: ops-proxy-emails-coopercard
+on:
+  pull_request:
+    paths: ['.github/workflows/ops-proxy-emails.yml']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  ajustar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Atualiza ALLOWED_EMAILS e reinicia
+        run: |
+          set -euo pipefail
+          RG=RG-BI-CooperTec; FA=pmo-claude-proxy
+          NOVO="gabriel.preste@coopertec.com.br, gabriel.preste@coopercard.com.br, matheus.nogaroli@coopertec.com.br, matheus.nogaroli@coopercard.com.br, paulo.geraldini@coopertec.com.br, paulo.geraldini@coopercard.com.br, sadraque.sampaio@coopertec.com.br, sadraque.sampaio@coopercard.com.br"
+          echo "antes: $(az functionapp config appsettings list -g $RG -n $FA --query "[?name=='ALLOWED_EMAILS'].value | [0]" -o tsv)"
+          az functionapp config appsettings set -g $RG -n $FA --settings "ALLOWED_EMAILS=$NOVO" -o none
+          az functionapp restart -g $RG -n $FA
+          echo "depois: $(az functionapp config appsettings list -g $RG -n $FA --query "[?name=='ALLOWED_EMAILS'].value | [0]" -o tsv)"
