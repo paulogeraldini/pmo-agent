@@ -102,7 +102,20 @@ async function callClaude(body) {
     headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
-  return r.json();
+  let d = null;
+  try { d = await r.json(); } catch (e) { d = null; }
+  if (!r.ok || (d && d.error)) throw new Error(mensagemErroIa(r.status, d));
+  return d;
+}
+
+// Traduz a recusa do proxy da IA em uma mensagem que diga o que fazer (antes aparecia "Erro ao gerar: .").
+function mensagemErroIa(status, d) {
+  const e = d && d.error;
+  const detalhe = String((e && (e.message || e.type)) || e || '').slice(0, 200);
+  if (status === 401 || status === 403) {
+    return `a IA recusou o seu login (HTTP ${status}). Se o seu e-mail mudou de domínio, ele precisa ser liberado no proxy da IA${detalhe ? ' (' + detalhe + ')' : ''}`;
+  }
+  return `a IA não respondeu (HTTP ${status})${detalhe ? ': ' + detalhe : ''}`;
 }
 
 // Header do Azure DevOps: sempre Bearer com o token Entra do usuário.
