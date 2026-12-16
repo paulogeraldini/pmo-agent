@@ -33,7 +33,6 @@ Retorne APENAS JSON válido sem markdown com os campos:
     };
 
     const d = await callClaude(body);
-    if (d.error) throw new Error(d.error.message);
     const text = d.content.map(i => i.text || '').join('');
     pending = JSON.parse(text.replace(/```json|```/g, '').trim());
     pending._resolvedEmail = pending.assignedToAlias ? resolveAlias(pending.assignedToAlias) : null;

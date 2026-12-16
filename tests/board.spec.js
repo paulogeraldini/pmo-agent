@@ -172,3 +172,21 @@ test('janela de login bloqueada pelo navegador cai para o login por redirecionam
   await expect(page.locator('#conn-status')).toContainText('abrindo o login da Coopertec');
   expect(await page.evaluate(() => window.__login)).toEqual({ popups: 1, redirects: 1, falhou: true });
 });
+
+test('quando o proxy da IA recusa o login, o board mostra o motivo e o que fazer', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  await page.evaluate(() => {
+    const anterior = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url === CLAUDE_PROXY_URL) return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      return anterior(input, init);
+    };
+  });
+  await page.evaluate(async () => { document.getElementById('ai-input').value = 'teste de recusa da IA'; await generateCard(); });
+  const msg = page.locator('#ai-preview');
+  await expect(msg).toContainText('a IA recusou o seu login (HTTP 403)');
+  await expect(msg).toContainText('forbidden');
+  await expect(msg).not.toContainText('Erro ao gerar: .');
+});
