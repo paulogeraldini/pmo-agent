@@ -190,3 +190,54 @@ test('quando o proxy da IA recusa o login, o board mostra o motivo e o que fazer
   await expect(msg).toContainText('forbidden');
   await expect(msg).not.toContainText('Erro ao gerar: .');
 });
+
+test('responsável desconhecido no DevOps: tenta de novo com o outro domínio de e-mail', async ({ page }) => {
+  await abrirBoard(page);
+  await page.evaluate(() => {
+    const anterior = window.fetch;
+    window.fetch = async (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if ((init.method || '').toUpperCase() === 'POST' && url.includes('/_apis/wit/workitems/')) {
+        const corpo = JSON.parse(init.body);
+        const resp = corpo.find((o) => o.path === '/fields/System.AssignedTo');
+        if (resp && /@coopercard\.com\.br$/.test(resp.value)) {
+          window.__pmoDemo.calls.push({ method: 'POST', url, body: corpo, recusado: true });
+          return new Response(JSON.stringify({ message: "The identity value 'x' for field 'Assigned To' is an unknown identity." }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
+      return anterior(input, init);
+    };
+  });
+  await page.locator('#ai-input').fill('Atualizar o painel de cobrança para o Gabriel');
+  await page.getByRole('button', { name: /Gerar task/ }).click();
+  await expect(page.locator('.preview-title')).toBeVisible();
+  await page.evaluate(() => { pending._resolvedEmail = resolveAlias('Gabriel'); });
+  await page.locator('#pf-hours').fill('2');
+  await page.getByRole('button', { name: 'Criar no Azure DevOps' }).click();
+  await expect(page.locator('#ai-preview')).toContainText('criado com sucesso');
+  const posts = (await chamadas(page)).filter((c) => c.method === 'POST' && c.url.includes('/workitems/'));
+  const valor = (c) => c.body.find((o) => o.path === '/fields/System.AssignedTo').value;
+  expect(valor(posts[0])).toBe('gabriel.preste@coopercard.com.br');
+  expect(posts[0].recusado).toBe(true);
+  expect(valor(posts[posts.length - 1])).toBe('gabriel.preste@coopertec.com.br');
+});
+
+test('PBI criado pelo board leva Categoria do PBI e horas no esforço (não em Horas Originais)', async ({ page }) => {
+  await abrirBoard(page);
+  await page.locator('#ai-input').fill('Novo dashboard de inadimplência para a Cobrança');
+  await page.getByRole('button', { name: /Gerar task/ }).click();
+  await expect(page.locator('.preview-title')).toBeVisible();
+  await page.locator('#pf-type').selectOption('Product Backlog Item');
+  await expect(page.locator('#pf-categoria')).toHaveValue('Melhoria');
+  await page.locator('#pf-categoria').selectOption('Cartão');
+  await page.locator('#pf-hours').fill('8');
+  await page.getByRole('button', { name: 'Criar no Azure DevOps' }).click();
+  await expect(page.locator('#ai-preview')).toContainText('criado com sucesso');
+  const post = (await chamadas(page)).filter((c) => c.method === 'POST' && c.url.includes('/workitems/')).pop();
+  expect(decodeURIComponent(post.url)).toContain('$Product Backlog Item');
+  expect(post.body).toEqual(expect.arrayContaining([
+    { op: 'add', path: '/fields/Custom.CategoriadoPBI', value: 'Cartão' },
+    { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.Effort', value: 8 },
+  ]));
+  expect(post.body.some((o) => o.path === '/fields/Custom.HorasOriginais')).toBe(false);
+});
