@@ -96,11 +96,9 @@ Pessoas das áreas aparecem nos chats; use as mensagens delas como contexto (ped
 
 No chat "Gerência Dados e BI", os cards automáticos enviados por "Workflows" (avisos de card novo e alertas do PMO Agent) nunca viram demanda; use os avisos de card novo só para achar o número do card numa conclusão. Se aparecer um chat novo chamado "Dados e BI - ...", inclua e avise no resumo.
 
-## Chats de reunião por tema (varrer quando tiverem mensagens na semana)
+## Chats de reunião por tema (varrer quando tiverem mensagens no período)
 
-Regra: entra todo chat de reunião (`19:meeting_...`) com mensagens no período, do qual Paulo, Gabriel, Matheus ou Sadraque participem, e cujo tema seja de trabalho da área. Na dúvida sobre a relevância, liste em "Assuntos novos" para o Paulo decidir.
-
-Conhecidos em out/2026:
+Entra todo chat de reunião (`19:meeting_...`) com mensagens no período, do qual Paulo, Gabriel, Matheus ou Sadraque participem, e cujo tema seja de trabalho da área. Na dúvida sobre a relevância, não registre e cite no resumo.
 
 | Tema | chatId |
 |---|---|
@@ -118,7 +116,7 @@ Grupo de tema (não é reunião, mas segue a mesma regra):
 
 ## Chats 1:1 (varrer)
 
-Entram todos os 1:1 com mensagens no período, tanto com o time (Gabriel, Matheus, Sadraque) quanto com qualquer pessoa da organização. O teste de 20/10 mostrou que pedidos das áreas (ex.: Financeiro, Sydle) e andamentos de itens do slide (ex.: Glossário, explicação de pico de capacity) muitas vezes só aparecem em 1:1.
+Entram todos os 1:1 com mensagens no período, tanto com o time (Gabriel, Matheus, Sadraque) quanto com qualquer pessoa da organização: pedidos das áreas muitas vezes só aparecem em 1:1.
 
 Como o volume é alto, aproveite só o que vira ação para Dados:
 
@@ -130,10 +128,10 @@ Ignore conversa social, combinação de horário, links soltos sem contexto e me
 
 ## Canais (varrer só posts do time)
 
-Posts do Paulo e do time em canais entram, porque é por canal que saem comunicados para as áreas (ex.: avisos de indisponibilidade do Qlik Sense na atualização para o Patch 7, em 19/10, no canal 19:J1thGvtNuclmzC6LuJ6nr1arBaWy4NdkkrtdDNfTA441@thread.tacv2).
+Posts do Paulo e do time em canais entram (ex.: comunicados de indisponibilidade para as áreas).
 
 ## Fora do escopo do Teams
 
-- Canal da Campanha Números da Sorte (19:w0yoxJGAidf9UDs5w4JIrGj10DYTrNKdpMLEo-gZp_81@thread.tacv2): posts diários automáticos de contagem de clientes.
+- Canal da Campanha Números da Sorte (19:w0yoxJGAidf9UDs5w4JIrGj10DYTrNKdpMLEo-gZp_81@thread.tacv2): posts diários automáticos.
 - Comunicados gerais da empresa que não sejam de Dados (ex.: alertas de segurança do RH/TI).
 - Chats de outros times sem relação com Dados (ex.: conciliador de boletos – time dev), a menos que tragam entrega ou pedido para Dados.
