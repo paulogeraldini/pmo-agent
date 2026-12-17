@@ -116,7 +116,7 @@ async function loadBoard() {
     }
     const data = await r.json();
     const ids = (data.workItems || []).slice(0, 80).map(w => w.id);
-    if (!ids.length) { items = []; renderBoard(); return; }
+    if (!ids.length) { items = []; renderBoard(); executarAcaoDaUrl(); return; }
     const r2 = await fetch(
       `https://dev.azure.com/${cfg.org}/${encodeURIComponent(cfg.proj)}/_apis/wit/workitems?ids=${ids.join(',')}&fields=${fields}&api-version=7.0`,
       { headers: await hdrs() }
@@ -138,6 +138,7 @@ async function loadBoard() {
       changedDate: w.fields['System.ChangedDate'] ? new Date(w.fields['System.ChangedDate']).getTime() : null
     }));
     renderBoard();
+    executarAcaoDaUrl();
   } catch(e) {
     document.getElementById('board').innerHTML =
       `<div style="grid-column:1/-1;padding:20px;color:#f87171;font-size:13px">Erro ao carregar: ${esc(e.message)}</div>`;

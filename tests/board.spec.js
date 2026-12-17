@@ -258,3 +258,39 @@ test('aba de responsáveis traz os quatro do time com seus apelidos', async ({ p
   expect(r.matheus).toBe('matheus.nogaroli@coopercard.com.br');
   expect(r.sadraque).toBe('sadraque.sampaio@coopercard.com.br');
 });
+
+// M3: botão "Concluir" do card no Teams abre o board com ?concluir=<id>
+const idDemo = async (page, titulo) => {
+  await isolar(page);
+  await page.goto('/?demo=1');
+  return page.evaluate((t) => [...window.__pmoDemo.store.values()].find((w) => w.fields['System.Title'] === t).id, titulo);
+};
+
+test('link ?concluir= conecta sozinho, pede confirmação e conclui o card', async ({ page }) => {
+  const id = await idDemo(page, 'Validar regra de cálculo de tarifa');
+  await page.goto(`/?demo=1&concluir=${id}`);
+  await expect(page.locator('#modal')).toHaveClass(/open/);
+  await expect(page.locator('#m-title')).toHaveText(`Concluir o card #${id}?`);
+  await expect(page).not.toHaveURL(/concluir=/);
+  await page.locator('#btn-confirmar-conclusao').click();
+  const patch = (await chamadas(page)).find((c) => c.method === 'PATCH' && c.url.includes(`/workitems/${id}`));
+  expect(patch.body).toEqual([{ op: 'add', path: '/fields/System.State', value: 'Done' }]);
+  const colunaConcluido = page.locator('.col', { has: page.locator('.col-title', { hasText: /^Concluído$/ }) });
+  await expect(colunaConcluido.locator('.card', { hasText: 'Validar regra de cálculo de tarifa' })).toBeVisible();
+});
+
+test('link ?concluir= de card que não está aberto no board avisa sem mudar nada', async ({ page }) => {
+  await isolar(page);
+  await page.goto('/?demo=1&concluir=99999');
+  await expect(page.locator('#modal')).toHaveClass(/open/);
+  await expect(page.locator('#m-body')).toContainText('não está entre os cards abertos');
+  expect((await chamadas(page)).some((c) => c.method === 'PATCH')).toBe(false);
+});
+
+test('link ?card= abre o card com as opções de mover (Reabrir da conclusão automática)', async ({ page }) => {
+  const id = await idDemo(page, 'Validar regra de cálculo de tarifa');
+  await page.goto(`/?demo=1&card=${id}`);
+  await expect(page.locator('#modal')).toHaveClass(/open/);
+  await expect(page.locator('#m-title')).toHaveText('Validar regra de cálculo de tarifa');
+  await expect(page.locator('#modal .btn-move', { hasText: 'Em Andamento' })).toBeVisible();
+});

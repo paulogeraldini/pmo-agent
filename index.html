@@ -909,7 +909,7 @@ async function loadBoard() {
     }
     const data = await r.json();
     const ids = (data.workItems || []).slice(0, 80).map(w => w.id);
-    if (!ids.length) { items = []; renderBoard(); return; }
+    if (!ids.length) { items = []; renderBoard(); executarAcaoDaUrl(); return; }
     const r2 = await fetch(
       `https://dev.azure.com/${cfg.org}/${encodeURIComponent(cfg.proj)}/_apis/wit/workitems?ids=${ids.join(',')}&fields=${fields}&api-version=7.0`,
       { headers: await hdrs() }
@@ -931,6 +931,7 @@ async function loadBoard() {
       changedDate: w.fields['System.ChangedDate'] ? new Date(w.fields['System.ChangedDate']).getTime() : null
     }));
     renderBoard();
+    executarAcaoDaUrl();
   } catch(e) {
     document.getElementById('board').innerHTML =
       `<div style="grid-column:1/-1;padding:20px;color:#f87171;font-size:13px">Erro ao carregar: ${esc(e.message)}</div>`;
@@ -2511,6 +2512,69 @@ async function testarAlertaDeErro() {
     else dizer('Não foi possível enviar o teste: ' + e.message, '#f87171');
   }
 }
+// ── AÇÃO PELA URL (M3) ───────────────────────────────────
+// Os botões dos cards no Teams abrem o board já numa ação:
+//   ?concluir=<id>  pede confirmação e conclui o card com o login de quem clicou
+//   ?card=<id>      abre o card (usado pelo "Reabrir" da conclusão automática, M4)
+function acaoDaUrl() {
+  try {
+    const p = new URLSearchParams(location.search);
+    for (const tipo of ['concluir', 'card']) {
+      const v = p.get(tipo);
+      if (v && /^\d{1,9}$/.test(v)) return { tipo, id: parseInt(v, 10) };
+    }
+  } catch (e) {}
+  return null;
+}
+
+let acaoDaUrlFeita = false;
+
+function limparAcaoDaUrl() {
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete('concluir');
+    u.searchParams.delete('card');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch (e) {}
+}
+
+function abrirAvisoDaAcao(titulo, html) {
+  document.getElementById('m-title').textContent = titulo;
+  document.getElementById('m-body').innerHTML = html;
+  document.getElementById('modal').classList.add('open');
+}
+
+// Chamada depois que o board carrega os cards (uma vez por abertura da página).
+function executarAcaoDaUrl() {
+  if (acaoDaUrlFeita) return;
+  const acao = acaoDaUrl();
+  if (!acao) return;
+  acaoDaUrlFeita = true;
+  limparAcaoDaUrl();
+  const linkDevops = `https://dev.azure.com/${cfg.org}/${encodeURIComponent(cfg.proj)}/_workitems/edit/${acao.id}`;
+  const item = items.find(i => i.id === acao.id);
+  if (!item) {
+    abrirAvisoDaAcao(`Card #${acao.id}`, `
+      <div class="modal-field">Este card não está entre os cards abertos do board: ele já pode ter sido concluído ou está fora do período exibido.</div>
+      <a class="modal-link" href="${esc(linkDevops)}" target="_blank" rel="noopener">↗ Abrir no Azure DevOps</a>`);
+    return;
+  }
+  if (acao.tipo === 'card') { openItem(item.id); return; }
+  if (item.col === COLS.length - 1) {
+    abrirAvisoDaAcao(`Card #${item.id}`, `<div class="modal-field">Este card já está em <strong>Concluído</strong>. Nada a fazer.</div>`);
+    return;
+  }
+  abrirAvisoDaAcao(`Concluir o card #${item.id}?`, `
+    <div class="modal-field"><strong>${esc(item.title)}</strong></div>
+    <div class="modal-field"><strong>Estado</strong> ${esc(item.state)}</div>
+    ${item.assignedTo ? `<div class="modal-field"><strong>Responsável</strong> ${esc(item.assignedTo)}</div>` : ''}
+    <div class="modal-section">
+      <div class="modal-moves">
+        <button class="btn-move" id="btn-confirmar-conclusao" onclick="moveItem(${item.id}, ${COLS.length - 1})">Concluir</button>
+        <button class="btn-move" onclick="openItem(${item.id})">Ver o card</button>
+      </div>
+    </div>`);
+}
 // ── MODO DEMONSTRAÇÃO (F4) ───────────────────────────────
 // Ativado só com ?demo=1 na URL. Substitui o login (MSAL), o Azure DevOps e a
 // API do Claude por dados fictícios em memória, sem nenhuma chamada externa.
@@ -2702,7 +2766,8 @@ loadConnCfg();
 renderAliases();
 // Dispara o login do Entra ID (redireciona ao portal se ainda não logado).
 // Depois do login, traz do servidor o histórico, os apelidos e as regras do time (S2).
-ensureAuth().then(() => sincronizarEstado(true)).catch(e => console.error('Falha no login Entra:', e));
+// M3: link vindo do Teams (?concluir= ou ?card=) conecta sozinho para abrir a ação.
+ensureAuth().then(() => { if (acaoDaUrl()) connect(); return sincronizarEstado(true); }).catch(e => console.error('Falha no login Entra:', e));
 </script>
 <div id="aliases-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2000;align-items:center;justify-content:center">
   <div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:12px;padding:24px;width:520px;max-width:92vw;max-height:80vh;overflow-y:auto">

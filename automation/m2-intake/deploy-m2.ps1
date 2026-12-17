@@ -96,6 +96,12 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
     "segredoPat": {
       "type": "String",
       "defaultValue": "devops-pat"
+    },
+    "teamsChatId": {
+      "type": "String"
+    },
+    "boardUrl": {
+      "type": "String"
     }
   },
   "triggers": {
@@ -309,6 +315,173 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                         "name": "resultadoErro",
                         "value": "@{coalesce(actions('Criar_card_sem_area')?['outputs']?['body']?['message'], actions('Criar_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
                       }
+                    },
+                    "Concluir_nova": {
+                      "type": "If",
+                      "runAfter": {
+                        "Definir_erro_nova": [
+                          "Succeeded"
+                        ]
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@items('Para_cada_item')?['concluir']",
+                              true
+                            ]
+                          },
+                          {
+                            "greater": [
+                              "@variables('resultadoId')",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "actions": {
+                        "Mudar_estado_nova": {
+                          "type": "Http",
+                          "runAfter": {},
+                          "inputs": {
+                            "method": "PATCH",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{variables('resultadoId')}?api-version=7.0",
+                            "headers": {
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                              "Content-Type": "application/json-patch+json"
+                            },
+                            "body": [
+                              {
+                                "op": "add",
+                                "path": "/fields/System.State",
+                                "value": "Concluído"
+                              }
+                            ]
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
+                            }
+                          }
+                        },
+                        "Comentar_nova_concluida": {
+                          "type": "Http",
+                          "runAfter": {
+                            "Mudar_estado_nova": [
+                              "Succeeded"
+                            ]
+                          },
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{variables('resultadoId')}/comments?api-version=7.0-preview.4",
+                            "headers": {
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                              "Content-Type": "application/json"
+                            },
+                            "body": {
+                              "text": "@items('Para_cada_item')?['comentario']"
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
+                            }
+                          }
+                        },
+                        "Card_aviso_nova": {
+                          "type": "Compose",
+                          "runAfter": {
+                            "Comentar_nova_concluida": [
+                              "Succeeded",
+                              "Failed"
+                            ]
+                          },
+                          "inputs": {
+                            "type": "AdaptiveCard",
+                            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                            "version": "1.4",
+                            "msteams": {
+                              "width": "Full"
+                            },
+                            "body": [
+                              {
+                                "type": "TextBlock",
+                                "text": "Registrado e já concluído pela varredura do Teams · #@{variables('resultadoId')}",
+                                "size": "Small",
+                                "isSubtle": true,
+                                "wrap": true
+                              },
+                              {
+                                "type": "TextBlock",
+                                "text": "✅ @{items('Para_cada_item')?['titulo']}",
+                                "size": "Medium",
+                                "weight": "Bolder",
+                                "wrap": true
+                              },
+                              {
+                                "type": "FactSet",
+                                "facts": [
+                                  {
+                                    "title": "Quem avisou",
+                                    "value": "@{coalesce(items('Para_cada_item')?['quem'], '-')}"
+                                  },
+                                  {
+                                    "title": "Mensagem",
+                                    "value": "@{coalesce(items('Para_cada_item')?['motivo'], '-')}"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "TextBlock",
+                                "text": "Se não era isso, use Reabrir: o board abre o card para movê-lo.",
+                                "isSubtle": true,
+                                "wrap": true,
+                                "size": "Small"
+                              }
+                            ],
+                            "actions": [
+                              {
+                                "type": "Action.OpenUrl",
+                                "title": "Reabrir",
+                                "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'card=', variables('resultadoId'))}"
+                              },
+                              {
+                                "type": "Action.OpenUrl",
+                                "title": "Abrir no DevOps",
+                                "url": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_workitems/edit/@{variables('resultadoId')}"
+                              }
+                            ]
+                          }
+                        },
+                        "Avisar_nova": {
+                          "type": "ApiConnection",
+                          "runAfter": {
+                            "Card_aviso_nova": [
+                              "Succeeded"
+                            ]
+                          },
+                          "inputs": {
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['teams']['connectionId']"
+                              }
+                            },
+                            "method": "post",
+                            "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+                            "body": {
+                              "recipient": "@parameters('teamsChatId')",
+                              "messageBody": "@{string(outputs('Card_aviso_nova'))}"
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      }
                     }
                   }
                 },
@@ -361,6 +534,226 @@ Grava (Join-Path $WORKDIR 'workflow.json') @'
                       "inputs": {
                         "name": "resultadoErro",
                         "value": "@{coalesce(actions('Comentar_no_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
+                      }
+                    }
+                  }
+                },
+                "Conclusao": {
+                  "case": "conclusao",
+                  "actions": {
+                    "Ler_card": {
+                      "type": "Http",
+                      "runAfter": {},
+                      "inputs": {
+                        "method": "GET",
+                        "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{items('Para_cada_item')?['cardId']}?fields=System.WorkItemType,System.State,System.Title&api-version=7.0",
+                        "headers": {
+                          "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs"
+                          ]
+                        }
+                      }
+                    },
+                    "Ja_fechado": {
+                      "type": "If",
+                      "runAfter": {
+                        "Ler_card": [
+                          "Succeeded"
+                        ]
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "contains": [
+                              "@createArray('Done','Concluído','Closed','Removed','Resolved','Completed')",
+                              "@body('Ler_card')?['fields']?['System.State']"
+                            ]
+                          }
+                        ]
+                      },
+                      "actions": {
+                        "Definir_resultado_ja_fechado": {
+                          "type": "SetVariable",
+                          "runAfter": {},
+                          "inputs": {
+                            "name": "resultadoId",
+                            "value": "@int(items('Para_cada_item')?['cardId'])"
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Mudar_estado": {
+                            "type": "Http",
+                            "runAfter": {},
+                            "inputs": {
+                              "method": "PATCH",
+                              "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{items('Para_cada_item')?['cardId']}?api-version=7.0",
+                              "headers": {
+                                "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                "Content-Type": "application/json-patch+json"
+                              },
+                              "body": [
+                                {
+                                  "op": "add",
+                                  "path": "/fields/System.State",
+                                  "value": "@{if(contains(toLower(body('Ler_card')?['fields']?['System.WorkItemType']), 'task'), 'Done', 'Concluído')}"
+                                }
+                              ]
+                            },
+                            "runtimeConfiguration": {
+                              "secureData": {
+                                "properties": [
+                                  "inputs"
+                                ]
+                              }
+                            }
+                          },
+                          "Comentar_conclusao": {
+                            "type": "Http",
+                            "runAfter": {
+                              "Mudar_estado": [
+                                "Succeeded"
+                              ]
+                            },
+                            "inputs": {
+                              "method": "POST",
+                              "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                              "headers": {
+                                "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                "Content-Type": "application/json"
+                              },
+                              "body": {
+                                "text": "@items('Para_cada_item')?['comentario']"
+                              }
+                            },
+                            "runtimeConfiguration": {
+                              "secureData": {
+                                "properties": [
+                                  "inputs"
+                                ]
+                              }
+                            }
+                          },
+                          "Card_aviso_conclusao": {
+                            "type": "Compose",
+                            "runAfter": {
+                              "Comentar_conclusao": [
+                                "Succeeded",
+                                "Failed"
+                              ]
+                            },
+                            "inputs": {
+                              "type": "AdaptiveCard",
+                              "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                              "version": "1.4",
+                              "msteams": {
+                                "width": "Full"
+                              },
+                              "body": [
+                                {
+                                  "type": "TextBlock",
+                                  "text": "Concluído automaticamente pela varredura do Teams · #@{items('Para_cada_item')?['cardId']}",
+                                  "size": "Small",
+                                  "isSubtle": true,
+                                  "wrap": true
+                                },
+                                {
+                                  "type": "TextBlock",
+                                  "text": "✅ @{body('Ler_card')?['fields']?['System.Title']}",
+                                  "size": "Medium",
+                                  "weight": "Bolder",
+                                  "wrap": true
+                                },
+                                {
+                                  "type": "FactSet",
+                                  "facts": [
+                                    {
+                                      "title": "Quem avisou",
+                                      "value": "@{coalesce(items('Para_cada_item')?['quem'], '-')}"
+                                    },
+                                    {
+                                      "title": "Mensagem",
+                                      "value": "@{coalesce(items('Para_cada_item')?['motivo'], '-')}"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "TextBlock",
+                                  "text": "Se não era isso, use Reabrir: o board abre o card para movê-lo.",
+                                  "isSubtle": true,
+                                  "wrap": true,
+                                  "size": "Small"
+                                }
+                              ],
+                              "actions": [
+                                {
+                                  "type": "Action.OpenUrl",
+                                  "title": "Reabrir",
+                                  "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'card=', items('Para_cada_item')?['cardId'])}"
+                                },
+                                {
+                                  "type": "Action.OpenUrl",
+                                  "title": "Abrir no DevOps",
+                                  "url": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_workitems/edit/@{items('Para_cada_item')?['cardId']}"
+                                }
+                              ]
+                            }
+                          },
+                          "Avisar_conclusao": {
+                            "type": "ApiConnection",
+                            "runAfter": {
+                              "Card_aviso_conclusao": [
+                                "Succeeded"
+                              ]
+                            },
+                            "inputs": {
+                              "host": {
+                                "connection": {
+                                  "name": "@parameters('$connections')['teams']['connectionId']"
+                                }
+                              },
+                              "method": "post",
+                              "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+                              "body": {
+                                "recipient": "@parameters('teamsChatId')",
+                                "messageBody": "@{string(outputs('Card_aviso_conclusao'))}"
+                              }
+                            }
+                          },
+                          "Definir_resultado_conclusao": {
+                            "type": "SetVariable",
+                            "runAfter": {
+                              "Mudar_estado": [
+                                "Succeeded"
+                              ]
+                            },
+                            "inputs": {
+                              "name": "resultadoId",
+                              "value": "@int(items('Para_cada_item')?['cardId'])"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Definir_erro_conclusao": {
+                      "type": "SetVariable",
+                      "runAfter": {
+                        "Ja_fechado": [
+                          "Succeeded",
+                          "Failed",
+                          "Skipped",
+                          "TimedOut"
+                        ]
+                      },
+                      "inputs": {
+                        "name": "resultadoErro",
+                        "value": "@{coalesce(actions('Mudar_estado')?['outputs']?['body']?['message'], actions('Ler_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
                       }
                     }
                   }
@@ -589,7 +982,7 @@ Grava (Join-Path $WORKDIR 'main.json') @'
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "7029412106641119160"
+      "templateHash": "18101443538493756885"
     }
   },
   "parameters": {
@@ -640,6 +1033,27 @@ Grava (Join-Path $WORKDIR 'main.json') @'
       "defaultValue": 180,
       "metadata": {
         "description": "Só arquivos criados nesta janela são lidos a cada rodada; a API ignora o que já virou card."
+      }
+    },
+    "teamsChatId": {
+      "type": "string",
+      "defaultValue": "19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2",
+      "metadata": {
+        "description": "Grupo do Teams onde a conclusão automática (M4) é avisada."
+      }
+    },
+    "boardUrl": {
+      "type": "string",
+      "defaultValue": "https://pmodados.coopertec.com.br/",
+      "metadata": {
+        "description": "Endereço do board (botão Reabrir do aviso de conclusão)."
+      }
+    },
+    "teamsConnectionName": {
+      "type": "string",
+      "defaultValue": "teams-pmo-notify",
+      "metadata": {
+        "description": "Conexão do Teams já autorizada pela M1 (reaproveitada, sem nova autorização)."
       }
     },
     "logicAppName": {
@@ -701,6 +1115,12 @@ Grava (Join-Path $WORKDIR 'main.json') @'
         "segredoPat": {
           "type": "String",
           "defaultValue": "devops-pat"
+        },
+        "teamsChatId": {
+          "type": "String"
+        },
+        "boardUrl": {
+          "type": "String"
         }
       },
       "triggers": {
@@ -914,6 +1334,173 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                             "name": "resultadoErro",
                             "value": "@{coalesce(actions('Criar_card_sem_area')?['outputs']?['body']?['message'], actions('Criar_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
                           }
+                        },
+                        "Concluir_nova": {
+                          "type": "If",
+                          "runAfter": {
+                            "Definir_erro_nova": [
+                              "Succeeded"
+                            ]
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "equals": [
+                                  "@items('Para_cada_item')?['concluir']",
+                                  true
+                                ]
+                              },
+                              {
+                                "greater": [
+                                  "@variables('resultadoId')",
+                                  0
+                                ]
+                              }
+                            ]
+                          },
+                          "actions": {
+                            "Mudar_estado_nova": {
+                              "type": "Http",
+                              "runAfter": {},
+                              "inputs": {
+                                "method": "PATCH",
+                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{variables('resultadoId')}?api-version=7.0",
+                                "headers": {
+                                  "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                  "Content-Type": "application/json-patch+json"
+                                },
+                                "body": [
+                                  {
+                                    "op": "add",
+                                    "path": "/fields/System.State",
+                                    "value": "Concluído"
+                                  }
+                                ]
+                              },
+                              "runtimeConfiguration": {
+                                "secureData": {
+                                  "properties": [
+                                    "inputs"
+                                  ]
+                                }
+                              }
+                            },
+                            "Comentar_nova_concluida": {
+                              "type": "Http",
+                              "runAfter": {
+                                "Mudar_estado_nova": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "inputs": {
+                                "method": "POST",
+                                "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{variables('resultadoId')}/comments?api-version=7.0-preview.4",
+                                "headers": {
+                                  "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                  "Content-Type": "application/json"
+                                },
+                                "body": {
+                                  "text": "@items('Para_cada_item')?['comentario']"
+                                }
+                              },
+                              "runtimeConfiguration": {
+                                "secureData": {
+                                  "properties": [
+                                    "inputs"
+                                  ]
+                                }
+                              }
+                            },
+                            "Card_aviso_nova": {
+                              "type": "Compose",
+                              "runAfter": {
+                                "Comentar_nova_concluida": [
+                                  "Succeeded",
+                                  "Failed"
+                                ]
+                              },
+                              "inputs": {
+                                "type": "AdaptiveCard",
+                                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                                "version": "1.4",
+                                "msteams": {
+                                  "width": "Full"
+                                },
+                                "body": [
+                                  {
+                                    "type": "TextBlock",
+                                    "text": "Registrado e já concluído pela varredura do Teams · #@{variables('resultadoId')}",
+                                    "size": "Small",
+                                    "isSubtle": true,
+                                    "wrap": true
+                                  },
+                                  {
+                                    "type": "TextBlock",
+                                    "text": "✅ @{items('Para_cada_item')?['titulo']}",
+                                    "size": "Medium",
+                                    "weight": "Bolder",
+                                    "wrap": true
+                                  },
+                                  {
+                                    "type": "FactSet",
+                                    "facts": [
+                                      {
+                                        "title": "Quem avisou",
+                                        "value": "@{coalesce(items('Para_cada_item')?['quem'], '-')}"
+                                      },
+                                      {
+                                        "title": "Mensagem",
+                                        "value": "@{coalesce(items('Para_cada_item')?['motivo'], '-')}"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "TextBlock",
+                                    "text": "Se não era isso, use Reabrir: o board abre o card para movê-lo.",
+                                    "isSubtle": true,
+                                    "wrap": true,
+                                    "size": "Small"
+                                  }
+                                ],
+                                "actions": [
+                                  {
+                                    "type": "Action.OpenUrl",
+                                    "title": "Reabrir",
+                                    "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'card=', variables('resultadoId'))}"
+                                  },
+                                  {
+                                    "type": "Action.OpenUrl",
+                                    "title": "Abrir no DevOps",
+                                    "url": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_workitems/edit/@{variables('resultadoId')}"
+                                  }
+                                ]
+                              }
+                            },
+                            "Avisar_nova": {
+                              "type": "ApiConnection",
+                              "runAfter": {
+                                "Card_aviso_nova": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "inputs": {
+                                "host": {
+                                  "connection": {
+                                    "name": "@parameters('$connections')['teams']['connectionId']"
+                                  }
+                                },
+                                "method": "post",
+                                "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+                                "body": {
+                                  "recipient": "@parameters('teamsChatId')",
+                                  "messageBody": "@{string(outputs('Card_aviso_nova'))}"
+                                }
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          }
                         }
                       }
                     },
@@ -966,6 +1553,226 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                           "inputs": {
                             "name": "resultadoErro",
                             "value": "@{coalesce(actions('Comentar_no_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
+                          }
+                        }
+                      }
+                    },
+                    "Conclusao": {
+                      "case": "conclusao",
+                      "actions": {
+                        "Ler_card": {
+                          "type": "Http",
+                          "runAfter": {},
+                          "inputs": {
+                            "method": "GET",
+                            "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{items('Para_cada_item')?['cardId']}?fields=System.WorkItemType,System.State,System.Title&api-version=7.0",
+                            "headers": {
+                              "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}"
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs"
+                              ]
+                            }
+                          }
+                        },
+                        "Ja_fechado": {
+                          "type": "If",
+                          "runAfter": {
+                            "Ler_card": [
+                              "Succeeded"
+                            ]
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "contains": [
+                                  "@createArray('Done','Concluído','Closed','Removed','Resolved','Completed')",
+                                  "@body('Ler_card')?['fields']?['System.State']"
+                                ]
+                              }
+                            ]
+                          },
+                          "actions": {
+                            "Definir_resultado_ja_fechado": {
+                              "type": "SetVariable",
+                              "runAfter": {},
+                              "inputs": {
+                                "name": "resultadoId",
+                                "value": "@int(items('Para_cada_item')?['cardId'])"
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Mudar_estado": {
+                                "type": "Http",
+                                "runAfter": {},
+                                "inputs": {
+                                  "method": "PATCH",
+                                  "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/_apis/wit/workitems/@{items('Para_cada_item')?['cardId']}?api-version=7.0",
+                                  "headers": {
+                                    "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                    "Content-Type": "application/json-patch+json"
+                                  },
+                                  "body": [
+                                    {
+                                      "op": "add",
+                                      "path": "/fields/System.State",
+                                      "value": "@{if(contains(toLower(body('Ler_card')?['fields']?['System.WorkItemType']), 'task'), 'Done', 'Concluído')}"
+                                    }
+                                  ]
+                                },
+                                "runtimeConfiguration": {
+                                  "secureData": {
+                                    "properties": [
+                                      "inputs"
+                                    ]
+                                  }
+                                }
+                              },
+                              "Comentar_conclusao": {
+                                "type": "Http",
+                                "runAfter": {
+                                  "Mudar_estado": [
+                                    "Succeeded"
+                                  ]
+                                },
+                                "inputs": {
+                                  "method": "POST",
+                                  "uri": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_apis/wit/workItems/@{items('Para_cada_item')?['cardId']}/comments?api-version=7.0-preview.4",
+                                  "headers": {
+                                    "Authorization": "@{concat('Basic ', base64(concat(':', body('Ler_PAT')?['value'])))}",
+                                    "Content-Type": "application/json"
+                                  },
+                                  "body": {
+                                    "text": "@items('Para_cada_item')?['comentario']"
+                                  }
+                                },
+                                "runtimeConfiguration": {
+                                  "secureData": {
+                                    "properties": [
+                                      "inputs"
+                                    ]
+                                  }
+                                }
+                              },
+                              "Card_aviso_conclusao": {
+                                "type": "Compose",
+                                "runAfter": {
+                                  "Comentar_conclusao": [
+                                    "Succeeded",
+                                    "Failed"
+                                  ]
+                                },
+                                "inputs": {
+                                  "type": "AdaptiveCard",
+                                  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                                  "version": "1.4",
+                                  "msteams": {
+                                    "width": "Full"
+                                  },
+                                  "body": [
+                                    {
+                                      "type": "TextBlock",
+                                      "text": "Concluído automaticamente pela varredura do Teams · #@{items('Para_cada_item')?['cardId']}",
+                                      "size": "Small",
+                                      "isSubtle": true,
+                                      "wrap": true
+                                    },
+                                    {
+                                      "type": "TextBlock",
+                                      "text": "✅ @{body('Ler_card')?['fields']?['System.Title']}",
+                                      "size": "Medium",
+                                      "weight": "Bolder",
+                                      "wrap": true
+                                    },
+                                    {
+                                      "type": "FactSet",
+                                      "facts": [
+                                        {
+                                          "title": "Quem avisou",
+                                          "value": "@{coalesce(items('Para_cada_item')?['quem'], '-')}"
+                                        },
+                                        {
+                                          "title": "Mensagem",
+                                          "value": "@{coalesce(items('Para_cada_item')?['motivo'], '-')}"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "TextBlock",
+                                      "text": "Se não era isso, use Reabrir: o board abre o card para movê-lo.",
+                                      "isSubtle": true,
+                                      "wrap": true,
+                                      "size": "Small"
+                                    }
+                                  ],
+                                  "actions": [
+                                    {
+                                      "type": "Action.OpenUrl",
+                                      "title": "Reabrir",
+                                      "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'card=', items('Para_cada_item')?['cardId'])}"
+                                    },
+                                    {
+                                      "type": "Action.OpenUrl",
+                                      "title": "Abrir no DevOps",
+                                      "url": "https://dev.azure.com/@{parameters('devopsOrg')}/@{encodeUriComponent(parameters('devopsProject'))}/_workitems/edit/@{items('Para_cada_item')?['cardId']}"
+                                    }
+                                  ]
+                                }
+                              },
+                              "Avisar_conclusao": {
+                                "type": "ApiConnection",
+                                "runAfter": {
+                                  "Card_aviso_conclusao": [
+                                    "Succeeded"
+                                  ]
+                                },
+                                "inputs": {
+                                  "host": {
+                                    "connection": {
+                                      "name": "@parameters('$connections')['teams']['connectionId']"
+                                    }
+                                  },
+                                  "method": "post",
+                                  "path": "/v1.0/teams/conversation/adaptivecard/poster/Flow bot/location/@{encodeURIComponent('Group chat')}",
+                                  "body": {
+                                    "recipient": "@parameters('teamsChatId')",
+                                    "messageBody": "@{string(outputs('Card_aviso_conclusao'))}"
+                                  }
+                                }
+                              },
+                              "Definir_resultado_conclusao": {
+                                "type": "SetVariable",
+                                "runAfter": {
+                                  "Mudar_estado": [
+                                    "Succeeded"
+                                  ]
+                                },
+                                "inputs": {
+                                  "name": "resultadoId",
+                                  "value": "@int(items('Para_cada_item')?['cardId'])"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Definir_erro_conclusao": {
+                          "type": "SetVariable",
+                          "runAfter": {
+                            "Ja_fechado": [
+                              "Succeeded",
+                              "Failed",
+                              "Skipped",
+                              "TimedOut"
+                            ]
+                          },
+                          "inputs": {
+                            "name": "resultadoErro",
+                            "value": "@{coalesce(actions('Mudar_estado')?['outputs']?['body']?['message'], actions('Ler_card')?['outputs']?['body']?['message'], 'sem resposta do DevOps')}"
                           }
                         }
                       }
@@ -1242,6 +2049,11 @@ Grava (Join-Path $WORKDIR 'main.json') @'
                 "connectionId": "[resourceId('Microsoft.Web/connections', parameters('connectionName'))]",
                 "connectionName": "[parameters('connectionName')]",
                 "id": "[reference(resourceId('Microsoft.Web/connections', parameters('connectionName')), '2016-06-01').api.id]"
+              },
+              "teams": {
+                "connectionId": "[resourceId('Microsoft.Web/connections', parameters('teamsConnectionName'))]",
+                "connectionName": "[parameters('teamsConnectionName')]",
+                "id": "[subscriptionResourceId('Microsoft.Web/locations/managedApis', parameters('location'), 'teams')]"
               }
             }
           },
@@ -1268,6 +2080,12 @@ Grava (Join-Path $WORKDIR 'main.json') @'
           },
           "segredoPat": {
             "value": "[parameters('segredoPat')]"
+          },
+          "teamsChatId": {
+            "value": "[parameters('teamsChatId')]"
+          },
+          "boardUrl": {
+            "value": "[parameters('boardUrl')]"
           },
           "janelaMinutos": {
             "value": "[parameters('janelaMinutos')]"

@@ -21,7 +21,8 @@ const CAMPO_CATEGORIA = 'Custom.CategoriadoPBI';
 const CATEGORIA_PADRAO = 'Melhoria';
 const CAMPO_ESFORCO = 'Microsoft.VSTS.Scheduling.Effort';
 const HORAS_PADRAO = 2;
-const TIPOS = ['nova', 'comentario'];
+// M4: "conclusao" fecha um card que alguém do time avisou que terminou (pelo número do card ou pela mensagem que o criou).
+const TIPOS = ['nova', 'comentario', 'conclusao'];
 const HOSTS_TEAMS = ['teams.microsoft.com', 'teams.cloud.microsoft'];
 
 const hashMensagem = (mensagemId) => crypto.createHash('sha256').update(String(mensagemId)).digest('hex').slice(0, 32);
@@ -47,7 +48,7 @@ const paraDominioNovo = (e) => e.replace(/@coopertec\.com\.br$/i, '@coopercard.c
 function validarDemanda(d) {
   if (!d || typeof d !== 'object') return { ok: false, motivo: 'demanda inválida' };
   const tipo = d.tipo === undefined ? 'nova' : d.tipo;
-  if (!TIPOS.includes(tipo)) return { ok: false, motivo: 'tipo inválido (use "nova" ou "comentario")' };
+  if (!TIPOS.includes(tipo)) return { ok: false, motivo: 'tipo inválido (use "nova", "comentario" ou "conclusao")' };
   if (typeof d.mensagemId !== 'string' || !d.mensagemId.trim() || d.mensagemId.length > 400) {
     return { ok: false, motivo: 'mensagemId obrigatório (identificador da mensagem de origem)' };
   }
@@ -74,9 +75,21 @@ function validarDemanda(d) {
     if (!inteiro(d.cardId, 1, 2_000_000_000)) return { ok: false, motivo: 'cardId inválido para comentário' };
     valor.cardId = d.cardId;
     if (!valor.descricao && !valor.trecho) return { ok: false, motivo: 'comentário sem texto' };
+  } else if (tipo === 'conclusao') {
+    const temCard = inteiro(d.cardId, 1, 2_000_000_000);
+    const origem = typeof d.mensagemOrigemId === 'string' ? d.mensagemOrigemId.trim() : '';
+    if (!temCard && (!origem || origem.length > 400)) return { ok: false, motivo: 'conclusão precisa de cardId ou mensagemOrigemId' };
+    if (temCard) valor.cardId = d.cardId;
+    if (origem) valor.mensagemOrigemId = origem;
+    if (!valor.descricao && !valor.trecho) return { ok: false, motivo: 'conclusão sem o texto de quem avisou' };
   } else {
     valor.titulo = texto(d.titulo, 120);
     if (valor.titulo.length < 5) return { ok: false, motivo: 'título obrigatório (mínimo 5 caracteres)' };
+    // Pedido e "feito" na mesma janela: o card nasce e já é concluído (decisão do Paulo, 17/12/2026)
+    if (d.concluida === true) {
+      valor.concluida = true;
+      valor.conclusao = texto(d.conclusao, 300);
+    }
   }
   return { ok: true, valor, avisos };
 }
@@ -100,6 +113,18 @@ function textoComentario(v, hash) {
   if (v.trecho) partes.push(`<blockquote>${esc(v.trecho)}</blockquote>`);
   if (v.link) partes.push(`<a href="${esc(v.link)}">abrir conversa</a>`);
   partes.push(`<i>Comentário automático da varredura do Teams (M2), mensagem ${hash.slice(0, 8)}.</i>`);
+  return partes.join('<br>');
+}
+
+function textoConclusao(v, hash, { mesmaJanela = false } = {}) {
+  const partes = [];
+  const quem = v.solicitante ? `<b>${esc(v.solicitante)}</b>` : 'O time';
+  partes.push(mesmaJanela ? `${quem} resolveu o pedido na própria conversa:` : `${quem} avisou no Teams que terminou:`);
+  const texto = mesmaJanela ? (v.conclusao || v.trecho) : (v.trecho || v.descricao);
+  if (texto) partes.push(`<blockquote>${esc(texto)}</blockquote>`);
+  if (!mesmaJanela && v.descricao && v.descricao !== texto) partes.push(esc(v.descricao));
+  if (v.link) partes.push(`<a href="${esc(v.link)}">abrir conversa</a>`);
+  partes.push(`<i>Concluído automaticamente pela varredura do Teams (M4), mensagem ${hash.slice(0, 8)}. Se não era isso, reabra o card.</i>`);
   return partes.join('<br>');
 }
 
@@ -138,18 +163,38 @@ function criarIntake({ armazenamento, agora = () => Date.now() }) {
       if (vistas.has(hash)) { duplicadas++; continue; }
       vistas.add(hash);
 
+      // Conclusão pela mensagem de origem: o card é o que essa mensagem gerou (registro da M2)
+      let cardConclusao = v.valor.cardId;
+      if (v.valor.tipo === 'conclusao' && !cardConclusao) {
+        const origem = await armazenamento.lerMensagem(hashMensagem(v.valor.mensagemOrigemId));
+        if (!origem || origem.estado !== 'criado' || !inteiro(origem.cardId, 1, 2_000_000_000)) {
+          rejeitadas.push({ indice, motivo: 'a mensagem de origem não virou card pela varredura' });
+          continue;
+        }
+        cardConclusao = origem.cardId;
+      }
+
       const t = agora();
       const r = await armazenamento.reservarMensagem(hash, { tipo: v.valor.tipo, agora: t, expiraMs: RESERVA_EXPIRA_MS, maxTentativas: MAX_TENTATIVAS });
       if (!r.reservada) { duplicadas++; continue; }
 
       if (v.valor.tipo === 'comentario') {
         itens.push({ hash, tipo: 'comentario', cardId: v.valor.cardId, comentario: textoComentario(v.valor, hash) });
+      } else if (v.valor.tipo === 'conclusao') {
+        itens.push({ hash, tipo: 'conclusao', cardId: cardConclusao, comentario: textoConclusao(v.valor, hash), motivo: limpar(v.valor.trecho || v.valor.descricao, 200), quem: v.valor.solicitante });
       } else {
-        itens.push({
+        const item = {
           hash, tipo: 'nova', titulo: v.valor.titulo,
           patch: montarPatch(v.valor, hash),
           patchSemArea: montarPatch(v.valor, hash, { comArea: false }),
-        });
+          concluir: !!v.valor.concluida,
+        };
+        if (item.concluir) {
+          item.comentario = textoConclusao(v.valor, hash, { mesmaJanela: true });
+          item.motivo = limpar(v.valor.conclusao || v.valor.trecho, 200);
+          item.quem = v.valor.solicitante;
+        }
+        itens.push(item);
       }
     }
     return { status: 200, corpo: { itens, duplicadas, rejeitadas, avisos } };

@@ -37,3 +37,9 @@ Rodar de novo é seguro: o script troca a chave e substitui só o Service Hook q
 | `deploy-m1.sh` | Script único para o Cloud Shell (gerado; não editar à mão) |
 
 Na Onda 0 (item F2), estes recursos passam para o pipeline de infraestrutura do repositório e deixam de depender do Cloud Shell.
+
+## Instalação pelo Windows (PowerShell)
+`az login`, `az account set --subscription <assinatura>` e cole o `deploy-m1.ps1` no PowerShell. Ele guarda a chave do aviso no cofre da M2 (`m1-shared-key`) e a reaproveita, então pode ser repetido sem derrubar o aviso; só recria o Service Hook quando a chave é nova. Requer a M2 instalada (o cofre é dela).
+
+## Botão Concluir (M3)
+O card de "Novo card" traz **Concluir**, que abre o board em `?concluir=<id>`: o board pede confirmação e conclui com o login de quem clicou.

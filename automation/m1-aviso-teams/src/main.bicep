@@ -13,7 +13,7 @@ param sharedKey string
 
 param devopsOrg string = 'cooperpix'
 param devopsProject string = 'Dados e Business Intelligence'
-param boardUrl string = 'https://paulogeraldini.github.io/pmo-agent/'
+param boardUrl string = 'https://pmodados.coopertec.com.br/'
 
 param logicAppName string = 'la-pmo-notify'
 param connectionName string = 'teams-pmo-notify'

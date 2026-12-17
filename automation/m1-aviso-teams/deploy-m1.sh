@@ -21,7 +21,7 @@ DEVOPS_ORG="cooperpix"
 DEVOPS_PROJECT="Dados e Business Intelligence"
 # Chat em grupo "Gerência Dados e BI" (time de Dados)
 TEAMS_CHAT_ID="19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2"
-BOARD_URL="${BOARD_URL:-https://paulogeraldini.github.io/pmo-agent/}"
+BOARD_URL="${BOARD_URL:-https://pmodados.coopertec.com.br/}"
 LA_NAME="la-pmo-notify"
 CONN_NAME="teams-pmo-notify"
 TRIGGER_NAME="devops_workitem_created"
@@ -197,6 +197,12 @@ cat > "$WORKDIR/workflow.json" <<'__WORKFLOW__'
             "actions": [
               {
                 "type": "Action.OpenUrl",
+                "title": "Concluir",
+                "style": "positive",
+                "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'concluir=', outputs('Campos')?['id'])}"
+              },
+              {
+                "type": "Action.OpenUrl",
                 "title": "Abrir no DevOps",
                 "url": "@{outputs('Pessoas')?['link']}"
               },
@@ -307,7 +313,7 @@ param sharedKey string
 
 param devopsOrg string = 'cooperpix'
 param devopsProject string = 'Dados e Business Intelligence'
-param boardUrl string = 'https://paulogeraldini.github.io/pmo-agent/'
+param boardUrl string = 'https://pmodados.coopertec.com.br/'
 
 param logicAppName string = 'la-pmo-notify'
 param connectionName string = 'teams-pmo-notify'
