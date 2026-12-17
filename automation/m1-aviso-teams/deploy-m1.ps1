@@ -769,9 +769,9 @@ Passo "4/5 Conferindo o Service Hook no Azure DevOps"
 # Chamadas ao DevOps pelo PowerShell (Invoke-RestMethod): no Windows o 'az rest' estraga '%' e '&' nas URLs
 $token = ("" + (AzCli account get-access-token --resource $DEVOPS_RESOURCE --query accessToken -o tsv)).Trim()
 if (-not $token) { Falha "não consegui um token do DevOps com a conta do az (rode 'az login' de novo)" }
-$H = @{ Authorization = "Bearer $token" }
+$CAB_DEVOPS = @{ Authorization = "Bearer $token" }   # nome próprio: o PowerShell não diferencia maiúsculas em variáveis
 function DevOps($metodo, $url, $corpo) {
-    $p = @{ Method = $metodo; Uri = $url; Headers = $H; ErrorAction = 'Stop' }
+    $p = @{ Method = $metodo; Uri = $url; Headers = $CAB_DEVOPS; ErrorAction = 'Stop' }
     if ($corpo) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($corpo | ConvertTo-Json -Depth 8)); $p.ContentType = 'application/json; charset=utf-8' }
     Invoke-RestMethod @p
 }
@@ -786,10 +786,13 @@ try {
 } catch { Falha ("o DevOps recusou a consulta: " + $_.Exception.Message + ". Entre uma vez em https://dev.azure.com/$DEVOPS_ORG pelo navegador com a sua conta e rode de novo.") }
 if (-not $PROJECT_ID) { Falha "a conta do az não enxerga o projeto $DEVOPS_PROJECT" }
 $hooksLista = @($hooks)
-if (-not $chaveNova -and $hooksLista.Count -ge 1) {
+# O gancho só é considerado em dia quando o cofre marca que ele já usa a chave guardada (etiqueta hook=sincronizado).
+# Sem a marca (chave nova ou rodada anterior interrompida), o gancho é recriado.
+$marca = ("" + (AzCli keyvault secret show --vault-name $COFRE -n $SEGREDO_CHAVE --query "tags.hook" -o tsv)).Trim()
+if (-not $chaveNova -and $marca -eq 'sincronizado' -and $hooksLista.Count -ge 1) {
     Ok "Service Hook já ativo com a chave do cofre (nada a mudar)"
 } else {
-    foreach ($h in $hooksLista) { DevOps 'Delete' "https://dev.azure.com/$DEVOPS_ORG/_apis/hooks/subscriptions/$($h.id)?api-version=7.1" | Out-Null; Ok "Service Hook anterior desta Logic App substituído" }
+    foreach ($assinaturaAntiga in $hooksLista) { DevOps 'Delete' "https://dev.azure.com/$DEVOPS_ORG/_apis/hooks/subscriptions/$($assinaturaAntiga.id)?api-version=7.1" | Out-Null; Ok "Service Hook anterior desta Logic App substituído" }
     $assinatura = [ordered]@{
         publisherId = 'tfs'; eventType = 'workitem.created'; resourceVersion = '1.0'
         consumerId = 'webHooks'; consumerActionId = 'httpRequest'
@@ -797,6 +800,7 @@ if (-not $chaveNova -and $hooksLista.Count -ge 1) {
         consumerInputs = [ordered]@{ url = $CALLBACK_URL; httpHeaders = ("X-PMO-Key:" + $CHAVE); resourceDetailsToSend = 'all'; messagesToSend = 'none'; detailedMessagesToSend = 'none' }
     }
     DevOps 'Post' "https://dev.azure.com/$DEVOPS_ORG/_apis/hooks/subscriptions?api-version=7.1" $assinatura | Out-Null
+    & az keyvault secret set-attributes --vault-name $COFRE -n $SEGREDO_CHAVE --tags hook=sincronizado -o none 2>$null
     Ok "Service Hook 'work item criado' ativo no projeto $DEVOPS_PROJECT"
 }
 

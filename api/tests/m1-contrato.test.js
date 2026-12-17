@@ -34,3 +34,25 @@ test('instalador PowerShell da M1: chave no cofre, sem exit, BOM, sem % ou & nas
   assert.deepEqual(ps.split('\n').filter((l) => /\baz(Cli)?\b.*--url\s+\S*[%&]/.test(l)), []);
   assert.doesNotMatch(ps, /Write-Host[^\n]*\$CHAVE/, 'a chave nunca é impressa');
 });
+
+test('instaladores PowerShell: nenhuma variável difere de outra só por maiúsculas (no PowerShell são a mesma)', () => {
+  for (const arq of [path.join(RAIZ, 'deploy-m1.ps1'), path.join(RAIZ, '..', 'm2-intake', 'deploy-m2.ps1')]) {
+    const ps = fs.readFileSync(arq, 'utf8')
+      .replace(/@'\r?\n[\s\S]*?\r?\n'@/g, '')        // conteúdo embutido (JSON do modelo)
+      .split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+    const porMinuscula = new Map();
+    for (const m of ps.matchAll(/\$([A-Za-z_]\w*)/g)) {
+      const k = m[1].toLowerCase();
+      if (!porMinuscula.has(k)) porMinuscula.set(k, new Set());
+      porMinuscula.get(k).add(m[1]);
+    }
+    const colisoes = [...porMinuscula.values()].filter((s) => s.size > 1).map((s) => [...s].join('/'));
+    assert.deepEqual(colisoes, [], `${path.basename(arq)}: ${colisoes.join(', ')}`);
+  }
+});
+
+test('instalador da M1 só considera o gancho em dia com a marca do cofre e marca depois de recriar', () => {
+  const ps = ler('src', 'deploy.template.ps1');
+  assert.match(ps, /\$marca -eq 'sincronizado'/);
+  assert.match(ps, /secret set-attributes --vault-name \$COFRE -n \$SEGREDO_CHAVE --tags hook=sincronizado/);
+});
