@@ -241,3 +241,59 @@ test('card leva os campos obrigatórios do PBI: Categoria "Melhoria" e esforço 
   assert.ok(item.patch.some((o) => o.path === '/fields/System.AreaPath'));
   assert.ok(!item.patchSemArea.some((o) => o.path === '/fields/System.AreaPath'));
 });
+
+// ── M4: conclusão automática ──────────────────────────────
+test('conclusão pelo número do card gera item "conclusao" com comentário e motivo', async () => {
+  const intake = criarIntake({ armazenamento: criarArmazenamentoMemoria(), agora: () => AGORA });
+  const r = await intake.processarLote({ demandas: [{ mensagemId: 'fim-1', tipo: 'conclusao', cardId: 78498, solicitante: 'Gabriel', trecho: 'boa tarde. Arquivo gerado!', link: 'https://teams.microsoft.com/l/message/x' }] });
+  assert.equal(r.corpo.rejeitadas.length, 0);
+  const item = r.corpo.itens[0];
+  assert.equal(item.tipo, 'conclusao');
+  assert.equal(item.cardId, 78498);
+  assert.match(item.comentario, /Gabriel<\/b> avisou no Teams que terminou/);
+  assert.match(item.comentario, /Arquivo gerado!/);
+  assert.match(item.comentario, /reabra o card/);
+  assert.equal(item.quem, 'Gabriel');
+});
+
+test('conclusão pela mensagem de origem usa o card que a varredura criou; sem card, é recusada', async () => {
+  const armazenamento = criarArmazenamentoMemoria();
+  const intake = criarIntake({ armazenamento, agora: () => AGORA });
+  const lote = await intake.processarLote({ demandas: [{ mensagemId: 'pedido-regina', tipo: 'nova', titulo: 'Verificar arquivo diário não salvo', solicitante: 'Regina' }] });
+  await intake.confirmar({ hash: lote.corpo.itens[0].hash, cardId: 80001 });
+  const r = await intake.processarLote({ demandas: [
+    { mensagemId: 'fim-2', tipo: 'conclusao', mensagemOrigemId: 'pedido-regina', solicitante: 'Gabriel', trecho: 'Arquivo gerado!' },
+    { mensagemId: 'fim-3', tipo: 'conclusao', mensagemOrigemId: 'mensagem-que-nunca-virou-card', solicitante: 'Gabriel', trecho: 'feito' },
+  ] });
+  assert.equal(r.corpo.itens.length, 1);
+  assert.equal(r.corpo.itens[0].cardId, 80001);
+  assert.equal(r.corpo.rejeitadas.length, 1);
+  assert.match(r.corpo.rejeitadas[0].motivo, /não virou card/);
+  // a mensagem recusada não fica reservada: pode ser reenviada depois
+  const again = await intake.processarLote({ demandas: [{ mensagemId: 'fim-3', tipo: 'conclusao', cardId: 80002, solicitante: 'Gabriel', trecho: 'feito' }] });
+  assert.equal(again.corpo.itens.length, 1);
+});
+
+test('conclusão sem card nem mensagem de origem, ou sem texto, é recusada', async () => {
+  const intake = criarIntake({ armazenamento: criarArmazenamentoMemoria(), agora: () => AGORA });
+  const r = await intake.processarLote({ demandas: [
+    { mensagemId: 'x1', tipo: 'conclusao', solicitante: 'Gabriel', trecho: 'feito' },
+    { mensagemId: 'x2', tipo: 'conclusao', cardId: 1, solicitante: 'Gabriel' },
+  ] });
+  assert.equal(r.corpo.itens.length, 0);
+  assert.equal(r.corpo.rejeitadas.length, 2);
+});
+
+test('pedido já resolvido na mesma janela: card nasce marcado para concluir, com comentário da resolução', async () => {
+  const intake = criarIntake({ armazenamento: criarArmazenamentoMemoria(), agora: () => AGORA });
+  const r = await intake.processarLote({ demandas: [
+    { mensagemId: 'p1', tipo: 'nova', titulo: 'Verificar arquivo diário não salvo', solicitante: 'Regina', concluida: true, conclusao: 'Gabriel: Arquivo gerado!' },
+    { mensagemId: 'p2', tipo: 'nova', titulo: 'Pedido ainda aberto da área', solicitante: 'Ana' },
+  ] });
+  const [feita, aberta] = r.corpo.itens;
+  assert.equal(feita.concluir, true);
+  assert.match(feita.comentario, /resolveu o pedido na própria conversa/);
+  assert.match(feita.comentario, /Arquivo gerado!/);
+  assert.equal(aberta.concluir, false);
+  assert.equal(aberta.comentario, undefined);
+});

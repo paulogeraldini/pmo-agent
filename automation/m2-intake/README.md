@@ -5,7 +5,8 @@ Como funciona, do Teams ao board:
 1. **Claude (tarefa agendada, 12h e 17h em dias úteis — D2)** lê as conversas listadas em `src/fontes.md`, só leitura, e grava um JSON por rodada em `PMO/intake` (site do SharePoint da equipe, CooperTec-DadoseBI).
 2. **Logic App `la-pmo-intake`** (conector SharePoint) olha a pasta a cada 10 minutos, entrega cada arquivo à API (`/api/intake/lote`) e, para cada demanda nova, cria o card no Backlog, em nome do dono do PAT guardado no Key Vault (hoje o Paulo), com as etiquetas `triagem` e `origem-teams` (D7). Mensagem que só atualiza uma demanda existente vira comentário no card.
 3. **API** valida, retira dado pessoal, confere se a mensagem já virou card (tabela `pmointake`) e devolve o que criar. Confirmação e falha voltam pelas rotas `intake/confirmar` e `intake/falha`.
-4. **M1** avisa o grupo "Gerência Dados e BI" quando o card nasce.
+4. **M1** avisa o grupo "Gerência Dados e BI" quando o card nasce (com o botão **Concluir**, M3).
+5. **M4**: quando alguém do time avisa no chat que terminou, a varredura manda uma conclusão; a Logic App conclui o card, comenta o motivo e avisa no grupo com o botão **Reabrir**. Pedido resolvido dentro da mesma janela já nasce concluído.
 
 ## Arquivos
 | Arquivo | Para quê |

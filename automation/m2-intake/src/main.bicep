@@ -25,6 +25,15 @@ param pastaIntakeId string = '%252fShared Documents%252fPMO%252fintake'
 @description('Só arquivos criados nesta janela são lidos a cada rodada; a API ignora o que já virou card.')
 param janelaMinutos int = 180
 
+@description('Grupo do Teams onde a conclusão automática (M4) é avisada.')
+param teamsChatId string = '19:d883c8fb3a294a4c9d2b4165a5cffaaa@thread.v2'
+
+@description('Endereço do board (botão Reabrir do aviso de conclusão).')
+param boardUrl string = 'https://pmodados.coopertec.com.br/'
+
+@description('Conexão do Teams já autorizada pela M1 (reaproveitada, sem nova autorização).')
+param teamsConnectionName string = 'teams-pmo-notify'
+
 param logicAppName string = 'la-pmo-intake'
 param connectionName string = 'sharepoint-pmo-intake'
 @description('Object id de quem instala (recebe permissão de gravar o PAT no cofre).')
@@ -56,6 +65,10 @@ resource sharepoint 'Microsoft.Web/connections@2016-06-01' = {
   }
 }
 
+resource teams 'Microsoft.Web/connections@2016-06-01' existing = {
+  name: teamsConnectionName
+}
+
 resource cofre 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: cofreNome
   location: location
@@ -85,6 +98,11 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
             connectionName: sharepoint.name
             id: sharepoint.properties.api.id
           }
+          teams: {
+            connectionId: teams.id
+            connectionName: teams.name
+            id: subscriptionResourceId('Microsoft.Web/locations/managedApis', location, 'teams')
+          }
         }
       }
       apiBase: { value: apiBase }
@@ -95,6 +113,8 @@ resource logicApp 'Microsoft.Logic/workflows@2019-05-01' = {
       pastaIntakeId: { value: pastaIntakeId }
       cofreNome: { value: cofreNome }
       segredoPat: { value: segredoPat }
+      teamsChatId: { value: teamsChatId }
+      boardUrl: { value: boardUrl }
       janelaMinutos: { value: janelaMinutos }
     }
   }

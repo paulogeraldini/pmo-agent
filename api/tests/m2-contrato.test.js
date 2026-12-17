@@ -107,7 +107,7 @@ test('o script em PowerShell nunca fecha a janela sem mostrar o motivo', () => {
 test('os scripts levam o modelo ARM compilado e não dependem de baixar o Bicep', () => {
   const modelo = JSON.parse(ler('src', 'main.json'));
   const recursos = modelo.resources.map((r) => r.type);
-  assert.deepEqual(recursos.sort(), ['Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments', 'Microsoft.KeyVault/vaults', 'Microsoft.Logic/workflows', 'Microsoft.Web/connections']);
+  assert.deepEqual(recursos.sort(), ['Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments', 'Microsoft.KeyVault/vaults', 'Microsoft.Logic/workflows', 'Microsoft.Web/connections']); // a do Teams é "existing" (da M1)
   // a Logic App do modelo é a mesma definição de src/workflow.json (main.json em dia com o Bicep)
   const la = modelo.resources.find((r) => r.type === 'Microsoft.Logic/workflows');
   // o Bicep guarda o arquivo carregado (loadJsonContent) numa variável do modelo
@@ -187,4 +187,39 @@ test('os instaladores pedem o PAT sem mostrar na tela e não o deixam em disco',
   assert.match(sh, /read -r -s -p "    PAT: " PAT/);
   assert.match(sh, /rm -f "\$WORKDIR\/pat.txt"/);
   for (const t of [ps, sh]) assert.doesNotMatch(t, /(Write-Host|echo)[^\n]*\$(pat|PAT)\b/, 'o PAT nunca é impresso');
+});
+
+test('M4: o exemplo de conclusão do prompt é aceito pela API (com o pedido já virado card)', async () => {
+  const md = ler('prompt-tarefa-agendada.md');
+  const blocos = [...md.matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => JSON.parse(m[1]));
+  const exemplo = blocos.find((b) => b.tipo === 'conclusao');
+  assert.ok(exemplo, 'o prompt precisa trazer o exemplo de conclusão');
+  const armazenamento = criarArmazenamentoMemoria();
+  const intake = criarIntake({ armazenamento, agora: () => AGORA });
+  const pedido = await intake.processarLote({ demandas: [{ mensagemId: exemplo.mensagemOrigemId, tipo: 'nova', titulo: 'Pedido de origem do exemplo' }] });
+  await intake.confirmar({ hash: pedido.corpo.itens[0].hash, cardId: 1234 });
+  const { corpo } = await intake.processarLote({ demandas: [exemplo] });
+  assert.equal(corpo.rejeitadas.length, 0, JSON.stringify(corpo.rejeitadas));
+  assert.equal(corpo.itens[0].tipo, 'conclusao');
+  assert.equal(corpo.itens[0].cardId, 1234);
+});
+
+test('M4: Logic App conclui com o estado certo por tipo, comenta, avisa no grupo com Reabrir e protege o PAT', () => {
+  const def = JSON.parse(ler('src', 'workflow.json'));
+  const sw = def.actions.Para_cada_arquivo.actions.Para_cada_item.actions.Processar;
+  const c = sw.cases.Conclusao;
+  assert.equal(c.case, 'conclusao');
+  const mudar = c.actions.Ja_fechado.else.actions.Mudar_estado;
+  assert.equal(mudar.inputs.method, 'PATCH');
+  assert.match(JSON.stringify(mudar.inputs.body), /'Done', 'Concluído'/);
+  assert.ok(mudar.runtimeConfiguration.secureData.properties.includes('inputs'));
+  assert.ok(c.actions.Ler_card.runtimeConfiguration.secureData.properties.includes('inputs'));
+  const aviso = JSON.stringify(c.actions.Ja_fechado.else.actions.Card_aviso_conclusao.inputs);
+  assert.match(aviso, /"title":"Reabrir"/);
+  assert.match(aviso, /'card=', items\('Para_cada_item'\)\?\['cardId'\]/);
+  assert.equal(c.actions.Ja_fechado.else.actions.Avisar_conclusao.inputs.host.connection.name, "@parameters('$connections')['teams']['connectionId']");
+  const nova = sw.cases.Nova.actions.Concluir_nova;
+  assert.match(JSON.stringify(nova.expression), /\['concluir'\]/);
+  assert.equal(nova.actions.Mudar_estado_nova.inputs.body[0].value, 'Concluído');
+  assert.match(ler('src', 'main.bicep'), /resource teams 'Microsoft.Web\/connections@2016-06-01' existing/);
 });

@@ -32,4 +32,5 @@ loadConnCfg();
 renderAliases();
 // Dispara o login do Entra ID (redireciona ao portal se ainda não logado).
 // Depois do login, traz do servidor o histórico, os apelidos e as regras do time (S2).
-ensureAuth().then(() => sincronizarEstado(true)).catch(e => console.error('Falha no login Entra:', e));
+// M3: link vindo do Teams (?concluir= ou ?card=) conecta sozinho para abrir a ação.
+ensureAuth().then(() => { if (acaoDaUrl()) connect(); return sincronizarEstado(true); }).catch(e => console.error('Falha no login Entra:', e));

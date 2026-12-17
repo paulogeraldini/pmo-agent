@@ -57,3 +57,9 @@ Este repositório é desenvolvido de forma autônoma pelo Claude, com aprovaçã
 - A Logic App só cria card e comentário; não há (nem deve haver) rota ou ação que apague card, mensagem registrada ou arquivo.
 - Card criado pela M2 não leva CPF, dado de cliente nem credencial.
 - A Logic App da M2 cria cards com o PAT do Paulo, lido do Key Vault pela identidade dela (só leitura de segredos). Ações que tocam o PAT usam `secureData`; o PAT nunca vai para código, log, arquivo commitado nem mensagem.
+
+## Concluir pelo Teams (M3) e conclusão automática (M4)
+- O board aceita `?concluir=<id>` (confirma e conclui com o login de quem clicou) e `?card=<id>` (abre o card); com um desses, conecta sozinho depois do login. Os avisos da M1 têm o botão "Concluir"; os da M4, o botão "Reabrir".
+- A varredura registra `tipo: "conclusao"` (por `cardId` ou `mensagemOrigemId`) quando alguém do time de Dados avisa que terminou; pedido e aviso na mesma janela viram card já concluído (`concluida: true`). A API resolve `mensagemOrigemId` pelo registro `pmointake` e recusa quando a mensagem não virou card.
+- A Logic App conclui com "Done" para Task e "Concluído" para os demais tipos, comenta o motivo e avisa no grupo pela conexão do Teams da M1 (`teams-pmo-notify`, reaproveitada). Card já fechado não é mexido.
+- A chave do aviso da M1 fica no Key Vault (`m1-shared-key`) e é reaproveitada pelo `deploy-m1.ps1`, para reinstalar sem derrubar o aviso.

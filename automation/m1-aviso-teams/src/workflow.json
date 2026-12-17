@@ -160,6 +160,12 @@
             "actions": [
               {
                 "type": "Action.OpenUrl",
+                "title": "Concluir",
+                "style": "positive",
+                "url": "@{concat(parameters('boardUrl'), if(contains(parameters('boardUrl'), '?'), '&', '?'), 'concluir=', outputs('Campos')?['id'])}"
+              },
+              {
+                "type": "Action.OpenUrl",
                 "title": "Abrir no DevOps",
                 "url": "@{outputs('Pessoas')?['link']}"
               },
